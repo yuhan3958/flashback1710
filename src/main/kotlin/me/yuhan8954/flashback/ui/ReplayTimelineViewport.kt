@@ -16,8 +16,16 @@ class ReplayTimelineViewport {
         if (duration == durationNanos && pixelWidth == width) return
         durationNanos = duration.coerceAtLeast(0L)
         width = pixelWidth.coerceAtLeast(1)
-        nanosPerPixel = (durationNanos.toDouble() / width).coerceAtLeast(1.0)
+        nanosPerPixel = fitScale()
         visibleStartNanos = 0.0
+    }
+
+    fun resize(pixelWidth: Int) {
+        val wasFitted = nanosPerPixel >= fitScale()
+        width = pixelWidth.coerceAtLeast(1)
+        val fit = fitScale()
+        nanosPerPixel = if (wasFitted) fit else nanosPerPixel.coerceAtMost(fit)
+        clamp()
     }
 
     fun timeToX(time: Long): Int = ((time - visibleStartNanos) / nanosPerPixel).roundToInt()
@@ -26,7 +34,7 @@ class ReplayTimelineViewport {
 
     fun zoom(x: Int, factor: Double) {
         val anchor = xToTime(x)
-        val fit = (durationNanos.toDouble() / width).coerceAtLeast(1.0)
+        val fit = fitScale()
         nanosPerPixel = (nanosPerPixel / factor).coerceIn(minOf(5_000_000.0, fit), fit)
         visibleStartNanos = anchor - x * nanosPerPixel
         clamp()
@@ -40,6 +48,8 @@ class ReplayTimelineViewport {
     fun clamp() {
         visibleStartNanos = visibleStartNanos.coerceIn(0.0, (durationNanos - width * nanosPerPixel).coerceAtLeast(0.0))
     }
+
+    private fun fitScale(): Double = (durationNanos.toDouble() / width).coerceAtLeast(1.0)
 
     fun rulerTicks(targetLabelPixels: Double): Sequence<RulerTick> = sequence {
         if (durationNanos <= 0L) return@sequence

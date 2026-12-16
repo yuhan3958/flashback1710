@@ -8,6 +8,8 @@ import net.minecraft.client.Minecraft
 
 object ReplayUiController {
 
+    private val layout = ReplayEditorLayout()
+
     private var hiddenByHud =
         false
 
@@ -45,7 +47,7 @@ object ReplayUiController {
             false
 
         val replayPanel =
-            ReplayMainPanel()
+            ReplayMainPanel(layout)
 
         replayPanel.context.setSettings(
             UISettings(),

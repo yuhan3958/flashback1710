@@ -16,15 +16,13 @@ The replay screen has a game view, inspector, and full-width timeline below a to
 
 ## Geometry
 
-The target proportions are intentionally simple:
+Drag the handles on the panel edges to resize the editor:
 
-- upper workspace: about 72% of the space below the toolbar,
-- timeline: about 28% of that space, capped at 210 scaled pixels,
-- VIEW: about 70% of the screen width,
-- SETTINGS: about 30% of the screen width, capped at 220 scaled pixels,
-- TIMELINE: full screen width.
+- Drag between the game view and inspector to change their widths.
+- Drag above the timeline to change its height and the height of the game view and inspector.
+- Drag between the track list and timeline to change the width of the track list.
 
-The regions are edge-aligned so the two main separators read like the reference wireframe instead of three floating cards.
+The editor retains these sizes while the client is running and limits them to the available space when the window is resized.
 
 ## Timeline interaction
 

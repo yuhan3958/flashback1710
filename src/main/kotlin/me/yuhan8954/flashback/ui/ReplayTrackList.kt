@@ -14,7 +14,7 @@ class ReplayTrackList : ParentWidget<ReplayTrackList>() {
         ReplayEditorTracks.rows.forEachIndexed { row, track ->
             child(
                 ReplayButtonWidget().left(4).top(ReplayEditorMetrics.TIMELINE_RULER_HEIGHT + 1 + row * ReplayEditorMetrics.TRACK_ROW_HEIGHT)
-                    .size(74, ReplayEditorMetrics.TRACK_ROW_HEIGHT - 2)
+                    .right(4).height(ReplayEditorMetrics.TRACK_ROW_HEIGHT - 2)
                     .background(ReplayUiStyle.buttonBackground()).overlay(
                         IKey.dynamic {
                             val count = if (track.keyframed) ReplayPlayer.keyframeTimes(track.id).size else ReplayPlayer.markerCount

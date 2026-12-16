@@ -700,17 +700,13 @@ class ReplayTimelineWidget :
             return
         }
 
-        if (
-            nanosPerPixel <= 0.0 ||
-            lastDurationNanos != duration || lastWidth != width
-        ) {
+        if (nanosPerPixel <= 0.0 || lastDurationNanos != duration) {
             viewport.fit(duration, width)
-
-            lastDurationNanos =
-                duration
-
-            lastWidth = width
+            lastDurationNanos = duration
+        } else if (lastWidth != width) {
+            viewport.resize(width)
         }
+        lastWidth = width
 
         clampViewport(
             width,

@@ -6,6 +6,32 @@ import kotlin.test.assertTrue
 
 class ReplayTimelineViewportTest {
     @Test
+    fun resizingKeepsZoomAndStartWhenTheVisibleRangeStillFits() {
+        val viewport = ReplayTimelineViewport()
+        viewport.fit(100_000_000_000L, 1000)
+        viewport.zoom(400, 2.0)
+        val start = viewport.visibleStartNanos
+        val scale = viewport.nanosPerPixel
+
+        viewport.resize(800)
+
+        assertEquals(start, viewport.visibleStartNanos)
+        assertEquals(scale, viewport.nanosPerPixel)
+    }
+
+    @Test
+    fun resizingAFittedTimelineKeepsTheEntireReplayVisible() {
+        val viewport = ReplayTimelineViewport()
+        val duration = 100_000_000_000L
+        viewport.fit(duration, 1000)
+
+        viewport.resize(500)
+
+        assertEquals(0L, viewport.xToTime(0))
+        assertEquals(duration, viewport.xToTime(500))
+    }
+
+    @Test
     fun rulerTicksUseViewportScaleAndDuration() {
         val viewport = ReplayTimelineViewport()
         viewport.fit(1_000_000_000L, 100)
