@@ -15,7 +15,7 @@ import me.yuhan8954.flashback.ui.ReplayEditorLayout.Companion.TIMELINE_SIDE_MARG
 class ReplayControlBar internal constructor(onTrackResize: (Int) -> Unit) : ParentWidget<ReplayControlBar>() {
     private val trackList = ReplayTrackList().left(TIMELINE_SIDE_MARGIN).top(TIMELINE_CONTENT_TOP).bottom(TIMELINE_BOTTOM)
     private val timeline = ReplayTimelineWidget().right(TIMELINE_SIDE_MARGIN).top(TIMELINE_CONTENT_TOP).bottom(TIMELINE_BOTTOM)
-    private val trackSplitter = ReplaySplitter(vertical = true) { x ->
+    internal val trackSplitter = ReplaySplitter(vertical = true) { x ->
         onTrackResize(x - area.x - TIMELINE_SIDE_MARGIN)
     }.top(TIMELINE_CONTENT_TOP).bottom(TIMELINE_BOTTOM).width(SPLITTER_SIZE)
 

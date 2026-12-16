@@ -7,9 +7,9 @@ import org.lwjgl.input.Keyboard
 import org.lwjgl.input.Mouse
 
 class ReplayUiScreen(
-    screen: ReplayMainPanel,
+    private val editor: ReplayMainPanel,
 ) : GuiScreenWrapper(
-    screen,
+    editor,
 ) {
 
     override fun doesGuiPauseGame(): Boolean = false
@@ -90,6 +90,19 @@ class ReplayUiScreen(
         1_000_000_000L
     } else {
         50_000_000L
+    }
+
+    internal fun handleResizeInput(): Boolean {
+        val button = Mouse.getEventButton()
+        if (button != 0 && button != -1) return false
+
+        val x = Mouse.getEventX() * width / mc.displayWidth
+        val y = height - Mouse.getEventY() * height / mc.displayHeight - 1
+        return when {
+            button == -1 -> editor.dragResize(x, y)
+            Mouse.getEventButtonState() -> editor.beginResize(x, y)
+            else -> editor.endResize(x, y)
+        }
     }
 
     override fun handleMouseInput() {

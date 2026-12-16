@@ -1,6 +1,5 @@
 package me.yuhan8954.flashback.ui
 
-import com.cleanroommc.modularui.api.widget.Interactable
 import com.cleanroommc.modularui.drawable.Rectangle
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext
 import com.cleanroommc.modularui.theme.WidgetThemeEntry
@@ -9,22 +8,25 @@ import com.cleanroommc.modularui.widget.Widget
 internal class ReplaySplitter(
     private val vertical: Boolean,
     private val moveTo: (Int) -> Unit,
-) : Widget<ReplaySplitter>(), Interactable {
+) : Widget<ReplaySplitter>() {
     private val background = Rectangle().color(ReplayUiStyle.BUTTON_COLOR)
     private val grip = Rectangle().color(ReplayUiStyle.RULER_COLOR)
     private val hoveredGrip = Rectangle().color(ReplayUiStyle.PLAYHEAD_COLOR)
     private var grabOffset = 0
+    private var lastRequestedPosition = 0
 
-    override fun onMousePressed(mouseButton: Int): Interactable.Result {
-        if (mouseButton != 0) return Interactable.Result.IGNORE
-        grabOffset = if (vertical) context.absMouseX - area.x else context.absMouseY - area.y
-        return Interactable.Result.SUCCESS
+    fun beginDrag(x: Int, y: Int): Boolean {
+        if (!area.isInside(x, y)) return false
+        lastRequestedPosition = if (vertical) area.x else area.y
+        grabOffset = (if (vertical) x else y) - lastRequestedPosition
+        return true
     }
 
-    override fun onMouseDrag(mouseButton: Int, timeSinceClick: Long) {
-        if (mouseButton != 0) return
-        val mouse = if (vertical) context.absMouseX else context.absMouseY
-        moveTo(mouse - grabOffset)
+    fun dragTo(x: Int, y: Int) {
+        val position = (if (vertical) x else y) - grabOffset
+        if (position == lastRequestedPosition) return
+        lastRequestedPosition = position
+        moveTo(position)
     }
 
     override fun draw(context: ModularGuiContext, widgetTheme: WidgetThemeEntry<*>) {

@@ -1,7 +1,9 @@
 package me.yuhan8954.flashback
 
+import com.cleanroommc.modularui.api.event.MouseInputEvent
 import cpw.mods.fml.client.registry.ClientRegistry
 import cpw.mods.fml.common.FMLCommonHandler
+import cpw.mods.fml.common.eventhandler.EventPriority
 import cpw.mods.fml.common.eventhandler.SubscribeEvent
 import cpw.mods.fml.common.gameevent.InputEvent
 import cpw.mods.fml.common.gameevent.TickEvent
@@ -13,6 +15,7 @@ import me.yuhan8954.flashback.replay.ReplayPlayer
 import me.yuhan8954.flashback.ui.ReplayLibraryController
 import me.yuhan8954.flashback.ui.ReplayPauseMenu
 import me.yuhan8954.flashback.ui.ReplayUiController
+import me.yuhan8954.flashback.ui.ReplayUiScreen
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiButton
 import net.minecraft.client.gui.GuiMainMenu
@@ -124,6 +127,12 @@ object FlashbackRuntime {
             event.dy,
             event.dwheel,
         )
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    fun onReplayResizeInput(event: MouseInputEvent.Pre) {
+        val screen = event.gui as? ReplayUiScreen ?: return
+        if (screen.handleResizeInput()) event.isCanceled = true
     }
 
     @SubscribeEvent
