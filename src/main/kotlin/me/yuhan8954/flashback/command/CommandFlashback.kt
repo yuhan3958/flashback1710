@@ -1,7 +1,7 @@
 package me.yuhan8954.flashback.command
 
-import me.yuhan8954.flashback.camera.ReplayCameraController
 import me.yuhan8954.flashback.ReplayLang
+import me.yuhan8954.flashback.camera.ReplayCameraController
 import me.yuhan8954.flashback.recording.ReplayRecorder
 import me.yuhan8954.flashback.replay.ReplayClock
 import me.yuhan8954.flashback.replay.ReplayPlayer

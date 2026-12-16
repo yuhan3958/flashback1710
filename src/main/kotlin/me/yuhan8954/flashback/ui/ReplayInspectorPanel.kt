@@ -38,10 +38,12 @@ class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollDa
             child(
                 ReplayButtonWidget().left(8 + index * 42).top(266).size(40, 18)
                     .background(ReplayUiStyle.buttonBackground())
-                    .overlay(IKey.dynamic {
-                        val name = ReplayLang.text("ui.interpolation.${mode.serializedId}")
-                        if (ReplayPlayer.selectedInterpolation == mode) "§b$name" else name
-                    })
+                    .overlay(
+                        IKey.dynamic {
+                            val name = ReplayLang.text("ui.interpolation.${mode.serializedId}")
+                            if (ReplayPlayer.selectedInterpolation == mode) "§b$name" else name
+                        },
+                    )
                     .onMousePressed { it == 0 && ReplayEditorController.updateSelectedInterpolation(mode) }
                     .setEnabledIf { ReplayPlayer.selectedKeyframe != null },
             )
@@ -63,9 +65,11 @@ class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollDa
             )
         }
         child(
-            ReplayTextWidget(IKey.dynamic {
-                ReplayValueInput.text?.let { ReplayLang.text("ui.ticks_input", it) } ?: ReplayLang.text("ui.ticks_hint")
-            })
+            ReplayTextWidget(
+                IKey.dynamic {
+                    ReplayValueInput.text?.let { ReplayLang.text("ui.ticks_input", it) } ?: ReplayLang.text("ui.ticks_hint")
+                },
+            )
                 .left(8).top(224).color(ReplayUiStyle.TEXT_COLOR)
                 .setEnabledIf { ReplayPlayer.selectedTimeOfDay != null },
         )
@@ -79,9 +83,11 @@ class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollDa
             )
         }
         child(
-            ReplayTextWidget(IKey.dynamic {
-                ReplayValueInput.text?.let { ReplayLang.text("ui.value_input", it) } ?: ReplayLang.text("ui.camera_hint")
-            })
+            ReplayTextWidget(
+                IKey.dynamic {
+                    ReplayValueInput.text?.let { ReplayLang.text("ui.value_input", it) } ?: ReplayLang.text("ui.camera_hint")
+                },
+            )
                 .left(8).top(224).color(ReplayUiStyle.TEXT_COLOR)
                 .setEnabledIf { ReplayPlayer.selectedKeyframe?.trackId == "camera" },
         )
@@ -99,9 +105,11 @@ class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollDa
                 .setEnabledIf { ReplayPlayer.selectedCameraOrbit != null },
         )
         child(
-            ReplayTextWidget(IKey.dynamic {
-                ReplayValueInput.text?.let { ReplayLang.text("ui.value_input", it) } ?: ReplayLang.text("ui.camera_hint")
-            }).left(8).top(314).color(ReplayUiStyle.TEXT_COLOR)
+            ReplayTextWidget(
+                IKey.dynamic {
+                    ReplayValueInput.text?.let { ReplayLang.text("ui.value_input", it) } ?: ReplayLang.text("ui.camera_hint")
+                },
+            ).left(8).top(314).color(ReplayUiStyle.TEXT_COLOR)
                 .setEnabledIf { ReplayPlayer.selectedCameraOrbit != null },
         )
         child(
@@ -109,9 +117,11 @@ class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollDa
                 .setEnabledIf { ReplayPlayer.selectedFloatValue != null },
         )
         child(
-            ReplayTextWidget(IKey.dynamic {
-                ReplayValueInput.text?.let { ReplayLang.text("ui.value_input", it) } ?: ReplayLang.text("ui.value_hint")
-            })
+            ReplayTextWidget(
+                IKey.dynamic {
+                    ReplayValueInput.text?.let { ReplayLang.text("ui.value_input", it) } ?: ReplayLang.text("ui.value_hint")
+                },
+            )
                 .left(8).top(196).color(ReplayUiStyle.TEXT_COLOR)
                 .setEnabledIf { ReplayPlayer.selectedFloatValue != null },
         )
@@ -136,9 +146,11 @@ class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollDa
                 .setEnabledIf { ReplayPlayer.selectedFloatValue != null },
         )
         child(
-            ReplayTextWidget(IKey.dynamic {
-                ReplayLang.text("ui.in_out", format(ReplayPlayer.inPointNanos), format(ReplayPlayer.outPointNanos))
-            })
+            ReplayTextWidget(
+                IKey.dynamic {
+                    ReplayLang.text("ui.in_out", format(ReplayPlayer.inPointNanos), format(ReplayPlayer.outPointNanos))
+                },
+            )
                 .left(8).top(112).color(ReplayUiStyle.MUTED_TEXT_COLOR)
                 .setEnabledIf { ReplayPlayer.selectedKeyframe == null },
         )
@@ -172,9 +184,11 @@ class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollDa
                 .setEnabledIf { ReplayPlayer.selectedKeyframe == null },
         )
         child(
-            ReplayTextWidget(IKey.dynamic {
-                ReplayLang.text("ui.time_value", ReplayPlayer.visibleTimeOfDay()?.toString() ?: ReplayLang.text("ui.recorded"))
-            })
+            ReplayTextWidget(
+                IKey.dynamic {
+                    ReplayLang.text("ui.time_value", ReplayPlayer.visibleTimeOfDay()?.toString() ?: ReplayLang.text("ui.recorded"))
+                },
+            )
                 .left(8).top(202).color(ReplayUiStyle.MUTED_TEXT_COLOR)
                 .setEnabledIf { ReplayPlayer.selectedKeyframe == null },
         )
@@ -185,9 +199,11 @@ class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollDa
             }.setEnabledIf { ReplayPlayer.selectedKeyframe == null },
         )
         child(
-            ReplayTextWidget(IKey.dynamic {
-                ReplayLang.text(if (ReplayPlayer.visualOverrides.renderHud) "ui.hud_on" else "ui.hud_off")
-            })
+            ReplayTextWidget(
+                IKey.dynamic {
+                    ReplayLang.text(if (ReplayPlayer.visualOverrides.renderHud) "ui.hud_on" else "ui.hud_off")
+                },
+            )
                 .left(8).top(242).color(ReplayUiStyle.TEXT_COLOR)
                 .setEnabledIf { ReplayPlayer.selectedKeyframe == null },
         )

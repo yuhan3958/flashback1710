@@ -1,8 +1,8 @@
 package me.yuhan8954.flashback.replay
 
+import me.yuhan8954.flashback.editor.track.type.TimeOfDayTrackType
 import me.yuhan8954.flashback.snapshot.ReplayTileEntitySnapshot
 import me.yuhan8954.flashback.snapshot.SnapshotCapture
-import me.yuhan8954.flashback.editor.track.type.TimeOfDayTrackType
 import net.minecraft.block.Block
 import net.minecraft.client.multiplayer.WorldClient
 import net.minecraft.entity.Entity

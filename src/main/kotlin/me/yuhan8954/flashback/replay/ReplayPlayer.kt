@@ -4,10 +4,10 @@ import cpw.mods.fml.common.network.internal.FMLProxyPacket
 import cpw.mods.fml.relauncher.Side
 import io.netty.buffer.Unpooled
 import me.yuhan8954.flashback.Flashback1710
-import me.yuhan8954.flashback.editor.ReplayCameraKeyframe
-import me.yuhan8954.flashback.editor.ReplayCameraPose
-import me.yuhan8954.flashback.editor.ReplayCameraOrbit
 import me.yuhan8954.flashback.editor.ReplayCameraEvaluator
+import me.yuhan8954.flashback.editor.ReplayCameraKeyframe
+import me.yuhan8954.flashback.editor.ReplayCameraOrbit
+import me.yuhan8954.flashback.editor.ReplayCameraPose
 import me.yuhan8954.flashback.editor.ReplayEditorState
 import me.yuhan8954.flashback.editor.ReplayKeyframeSelection
 import me.yuhan8954.flashback.editor.ReplayTimelineEvent

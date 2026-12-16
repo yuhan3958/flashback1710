@@ -1,9 +1,9 @@
 package me.yuhan8954.flashback.editor
 
-import me.yuhan8954.flashback.editor.track.ReplayInterpolation
 import me.yuhan8954.flashback.ReplayLang
-import me.yuhan8954.flashback.editor.track.type.TimeOfDayTrackType
+import me.yuhan8954.flashback.editor.track.ReplayInterpolation
 import me.yuhan8954.flashback.editor.track.type.CameraOrbitTrackType
+import me.yuhan8954.flashback.editor.track.type.TimeOfDayTrackType
 import me.yuhan8954.flashback.replay.ReplayPlayer
 import net.minecraft.client.Minecraft
 

@@ -28,11 +28,14 @@ object CameraOrbitTrackType : ReplayTrackType<ReplayCameraOrbit> {
         val fraction = (timestampNanos - before.timestampNanos).toDouble() / (after.timestampNanos - before.timestampNanos)
         val previous = keyframes.getOrNull(beforeIndex - 1) ?: before
         val next = keyframes.getOrNull(beforeIndex + 2) ?: after
-        fun component(previousValue: Double, start: Double, end: Double, nextValue: Double): Double =
-            if (before.interpolation == ReplayInterpolation.SMOOTH) {
-                ReplayInterpolationMath.smooth(previousValue, start, end, nextValue,
-                    previous.timestampNanos, before.timestampNanos, after.timestampNanos, next.timestampNanos, timestampNanos)
-            } else ReplayInterpolationMath.lerp(start, end, fraction)
+        fun component(previousValue: Double, start: Double, end: Double, nextValue: Double): Double = if (before.interpolation == ReplayInterpolation.SMOOTH) {
+            ReplayInterpolationMath.smooth(
+                previousValue, start, end, nextValue,
+                previous.timestampNanos, before.timestampNanos, after.timestampNanos, next.timestampNanos, timestampNanos,
+            )
+        } else {
+            ReplayInterpolationMath.lerp(start, end, fraction)
+        }
         val a = before.value
         val b = after.value
         return ReplayCameraOrbit(
@@ -56,6 +59,11 @@ object CameraOrbitTrackType : ReplayTrackType<ReplayCameraOrbit> {
     }
 
     override fun readValue(input: DataInput): ReplayCameraOrbit = ReplayCameraOrbit(
-        input.readDouble(), input.readDouble(), input.readDouble(), input.readDouble(), input.readFloat(), input.readFloat(),
+        input.readDouble(),
+        input.readDouble(),
+        input.readDouble(),
+        input.readDouble(),
+        input.readFloat(),
+        input.readFloat(),
     )
 }

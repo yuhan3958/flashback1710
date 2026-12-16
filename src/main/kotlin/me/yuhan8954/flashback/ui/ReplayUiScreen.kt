@@ -36,43 +36,45 @@ class ReplayUiScreen(
         }
         if (keyCode == Keyboard.KEY_ESCAPE) return
 
-        if (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU)) when (keyCode) {
-            Keyboard.KEY_F1 -> {
-                ReplayUiController.toggleHudVisibility()
-                return
-            }
+        if (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU)) {
+            when (keyCode) {
+                Keyboard.KEY_F1 -> {
+                    ReplayUiController.toggleHudVisibility()
+                    return
+                }
 
-            Keyboard.KEY_SPACE -> {
-                ReplayPlayer.togglePause()
-                return
-            }
-            Keyboard.KEY_DELETE -> {
-                ReplayEditorController.deleteSelectedKeyframe()
-                return
-            }
-            Keyboard.KEY_LEFT -> {
-                ReplayPlayer.seek(ReplayPlayer.currentTimeNanos - seekStep())
-                return
-            }
-            Keyboard.KEY_RIGHT -> {
-                ReplayPlayer.seek(ReplayPlayer.currentTimeNanos + seekStep())
-                return
-            }
-            Keyboard.KEY_I -> {
-                ReplayEditorController.setInPoint()
-                return
-            }
-            Keyboard.KEY_O -> {
-                ReplayEditorController.setOutPoint()
-                return
-            }
-            Keyboard.KEY_M -> {
-                ReplayEditorController.addMarker()
-                return
-            }
-            Keyboard.KEY_K -> {
-                ReplayEditorController.addKeyframeToActiveTrack()
-                return
+                Keyboard.KEY_SPACE -> {
+                    ReplayPlayer.togglePause()
+                    return
+                }
+                Keyboard.KEY_DELETE -> {
+                    ReplayEditorController.deleteSelectedKeyframe()
+                    return
+                }
+                Keyboard.KEY_LEFT -> {
+                    ReplayPlayer.seek(ReplayPlayer.currentTimeNanos - seekStep())
+                    return
+                }
+                Keyboard.KEY_RIGHT -> {
+                    ReplayPlayer.seek(ReplayPlayer.currentTimeNanos + seekStep())
+                    return
+                }
+                Keyboard.KEY_I -> {
+                    ReplayEditorController.setInPoint()
+                    return
+                }
+                Keyboard.KEY_O -> {
+                    ReplayEditorController.setOutPoint()
+                    return
+                }
+                Keyboard.KEY_M -> {
+                    ReplayEditorController.addMarker()
+                    return
+                }
+                Keyboard.KEY_K -> {
+                    ReplayEditorController.addKeyframeToActiveTrack()
+                    return
+                }
             }
         }
 

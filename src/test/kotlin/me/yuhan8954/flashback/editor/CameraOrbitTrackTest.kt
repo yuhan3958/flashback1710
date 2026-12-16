@@ -7,9 +7,9 @@ import me.yuhan8954.flashback.editor.track.type.CameraOrbitTrackType
 import me.yuhan8954.flashback.io.ReplayEditStore
 import java.io.File
 import java.nio.file.Files
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
-import kotlin.math.cos
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -18,8 +18,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CameraOrbitTrackTest {
-    private fun orbit(yaw: Float = 0f, pitch: Float = 0f, distance: Double = 10.0) =
-        ReplayCameraOrbit(2.0, 3.0, 4.0, distance, yaw, pitch)
+    private fun orbit(yaw: Float = 0f, pitch: Float = 0f, distance: Double = 10.0) = ReplayCameraOrbit(2.0, 3.0, 4.0, distance, yaw, pitch)
 
     @Test
     fun poseStaysAtDistanceAndLooksAtCenter() {

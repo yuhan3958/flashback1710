@@ -4,8 +4,8 @@ import com.cleanroommc.modularui.api.drawable.IKey
 import com.cleanroommc.modularui.utils.Alignment
 import com.cleanroommc.modularui.widget.ParentWidget
 import com.cleanroommc.modularui.widgets.ButtonWidget
-import me.yuhan8954.flashback.editor.ReplayEditorController
 import me.yuhan8954.flashback.ReplayLang
+import me.yuhan8954.flashback.editor.ReplayEditorController
 import me.yuhan8954.flashback.replay.ReplayPlayer
 
 class ReplayControlBar : ParentWidget<ReplayControlBar>() {
@@ -89,9 +89,11 @@ class ReplayControlBar : ParentWidget<ReplayControlBar>() {
         child(
             ReplayButtonWidget().right(8).top(4).size(72, 18)
                 .background(ReplayUiStyle.buttonBackground())
-                .overlay(IKey.dynamic {
-                    ReplayLang.text("ui.add_track", ReplayLang.text("track.${ReplayEditorController.activeTrackId}"))
-                })
+                .overlay(
+                    IKey.dynamic {
+                        ReplayLang.text("ui.add_track", ReplayLang.text("track.${ReplayEditorController.activeTrackId}"))
+                    },
+                )
                 .onMousePressed { it == 0 && ReplayEditorController.addKeyframeToActiveTrack() },
         )
 

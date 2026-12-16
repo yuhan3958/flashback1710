@@ -1,8 +1,8 @@
 package me.yuhan8954.flashback.editor
 
 import me.yuhan8954.flashback.editor.track.ReplayTrack
-import me.yuhan8954.flashback.editor.track.type.CameraTrackType
 import me.yuhan8954.flashback.editor.track.type.CameraOrbitTrackType
+import me.yuhan8954.flashback.editor.track.type.CameraTrackType
 import me.yuhan8954.flashback.editor.track.type.FovTrackType
 import me.yuhan8954.flashback.editor.track.type.SpeedTrackType
 import me.yuhan8954.flashback.editor.track.type.TimeOfDayTrackType

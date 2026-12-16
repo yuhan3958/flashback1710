@@ -2,10 +2,10 @@ package me.yuhan8954.flashback.ui
 
 import com.cleanroommc.modularui.api.drawable.IKey
 import com.cleanroommc.modularui.widget.ParentWidget
+import me.yuhan8954.flashback.ReplayLang
 import me.yuhan8954.flashback.editor.ReplayEditorController
 import me.yuhan8954.flashback.editor.ReplayEditorTracks
 import me.yuhan8954.flashback.replay.ReplayPlayer
-import me.yuhan8954.flashback.ReplayLang
 
 class ReplayTrackList : ParentWidget<ReplayTrackList>() {
     init {
