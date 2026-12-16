@@ -1,7 +1,9 @@
 package me.yuhan8954.flashback
 
+import cpw.mods.fml.client.registry.ClientRegistry
 import cpw.mods.fml.common.FMLCommonHandler
 import cpw.mods.fml.common.eventhandler.SubscribeEvent
+import cpw.mods.fml.common.gameevent.InputEvent
 import cpw.mods.fml.common.gameevent.TickEvent
 import cpw.mods.fml.common.network.FMLNetworkEvent
 import me.yuhan8954.flashback.command.CommandFlashback
@@ -9,35 +11,73 @@ import me.yuhan8954.flashback.config.ReplayConfig
 import me.yuhan8954.flashback.recording.ReplayRecorder
 import me.yuhan8954.flashback.replay.ReplayPlayer
 import me.yuhan8954.flashback.ui.ReplayLibraryController
+import me.yuhan8954.flashback.ui.ReplayPauseMenu
 import me.yuhan8954.flashback.ui.ReplayUiController
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiButton
 import net.minecraft.client.gui.GuiMainMenu
+import net.minecraft.client.settings.KeyBinding
+import net.minecraft.util.ChatComponentText
 import net.minecraftforge.client.ClientCommandHandler
 import net.minecraftforge.client.event.GuiScreenEvent
 import net.minecraftforge.client.event.MouseEvent
 import net.minecraftforge.client.event.RenderGameOverlayEvent
 import net.minecraftforge.common.MinecraftForge
+import org.lwjgl.input.Keyboard
 
 object FlashbackRuntime {
 
     private var pendingAutoRecord = false
+    private val recordingKey = KeyBinding("flashback1710.key.recording", Keyboard.KEY_F9, "flashback1710.key.category")
 
     @JvmStatic
     fun initialize() {
         println("[Flashback1710] Flashback1710 Kotlin runtime initialized")
 
         MinecraftForge.EVENT_BUS.register(this)
+        MinecraftForge.EVENT_BUS.register(ReplayPauseMenu)
         FMLCommonHandler.instance().bus().register(this)
     }
 
     @JvmStatic
     fun onInitialized() {
+        ClientRegistry.registerKeyBinding(recordingKey)
         ClientCommandHandler.instance.registerCommand(
             CommandFlashback(),
         )
 
         println("[Flashback1710] Bootstrap complete")
+    }
+
+    @SubscribeEvent
+    fun onRecordingKey(event: InputEvent.KeyInputEvent) {
+        if (recordingKey.isPressed && !Keyboard.isRepeatEvent()) toggleRecording()
+    }
+
+    @SubscribeEvent
+    fun onRecordingMouseBinding(event: InputEvent.MouseInputEvent) {
+        if (recordingKey.isPressed) toggleRecording()
+    }
+
+    private fun toggleRecording() {
+        val minecraft = Minecraft.getMinecraft()
+        val player = minecraft.thePlayer ?: return
+        if (minecraft.theWorld == null || minecraft.currentScreen != null || ReplayPlayer.playing) return
+
+        pendingAutoRecord = false
+        runCatching { ReplayRecorder.toggle(ReplayLibraryController.replayDirectory) }
+            .onSuccess { file ->
+                val feedback = if (file == null) {
+                    ReplayLang.text("key.recording_saved")
+                } else {
+                    ReplayLang.text("command.record_started", file.name)
+                }
+                player.addChatMessage(ChatComponentText(feedback))
+            }
+            .onFailure {
+                Flashback1710.LOG.error("Recording shortcut failed", it)
+                player.addChatMessage(ChatComponentText(ReplayLang.text("key.recording_failed")))
+            }
     }
 
     @SubscribeEvent

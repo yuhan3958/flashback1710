@@ -103,6 +103,14 @@ object ReplayRecorder {
 
     @JvmStatic
     @Synchronized
+    fun toggle(directory: File): File? {
+        if (writer == null) return startNew(directory)
+        stop()
+        return null
+    }
+
+    @JvmStatic
+    @Synchronized
     fun stop() {
         writer?.close()
         writer = null

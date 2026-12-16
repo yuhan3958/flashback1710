@@ -46,6 +46,8 @@ The timeline has Camera, Orbit, FOV, Speed, Time of Day, and Markers rows. Selec
 
 Replay editor keyboard actions require Alt: Alt+Space toggles playback, Alt+Left/Right seeks one tick, Alt+Shift+Left/Right seeks one second, Alt+K adds a keyframe to the selected row, Alt+Delete removes the selected keyframe, Alt+I/O sets the playback range, Alt+M adds a marker, and Alt+F1 toggles Minecraft's HUD visibility. Enter, Backspace, and Escape still operate normally while typing an inspector value.
 
+In a live world, F9 starts recording. Press F9 again to stop and save. The key can be changed under Flashback in Minecraft's Controls menu.
+
 UI text is loaded from `assets/flashback1710/lang/en_US.lang` and `ko_KR.lang` through `ReplayLang`.
 
 ## Implementation notes
