@@ -18,7 +18,8 @@ class ReplayTrackList : ParentWidget<ReplayTrackList>() {
                     .background(ReplayUiStyle.buttonBackground()).overlay(
                         IKey.dynamic {
                             val count = if (track.keyframed) ReplayPlayer.keyframeTimes(track.id).size else ReplayPlayer.markerCount
-                            "${if (ReplayEditorController.activeTrackId == track.id) "§b" else ""}${ReplayLang.text(track.displayName)} $count"
+                            val prefix = if (ReplayEditorController.activeTrackId == track.id) "\u00A7b" else ""
+                            "$prefix${ReplayLang.text(track.displayName)} $count"
                         },
                     ).onMousePressed { it == 0 && ReplayEditorController.selectTrack(track.id) },
             )

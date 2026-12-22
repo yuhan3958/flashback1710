@@ -10,11 +10,19 @@ import me.yuhan8954.flashback.replay.ReplayPlayer
 import me.yuhan8954.flashback.ui.ReplayEditorLayout.Companion.SPLITTER_SIZE
 import me.yuhan8954.flashback.ui.ReplayEditorLayout.Companion.TIMELINE_BOTTOM
 import me.yuhan8954.flashback.ui.ReplayEditorLayout.Companion.TIMELINE_CONTENT_TOP
+import me.yuhan8954.flashback.ui.ReplayEditorLayout.Companion.TIMELINE_GRAPH_CONTENT_WIDTH
 import me.yuhan8954.flashback.ui.ReplayEditorLayout.Companion.TIMELINE_SIDE_MARGIN
+import me.yuhan8954.flashback.ui.ReplayEditorLayout.Companion.TRACK_LIST_CONTENT_WIDTH
 
-class ReplayControlBar internal constructor(onTrackResize: (Int) -> Unit) : ParentWidget<ReplayControlBar>() {
-    private val trackList = ReplayTrackList().left(TIMELINE_SIDE_MARGIN).top(TIMELINE_CONTENT_TOP).bottom(TIMELINE_BOTTOM)
-    private val timeline = ReplayTimelineWidget().right(TIMELINE_SIDE_MARGIN).top(TIMELINE_CONTENT_TOP).bottom(TIMELINE_BOTTOM)
+class ReplayControlBar internal constructor(
+    onTrackResize: (Int) -> Unit,
+    hasVerticalOverflow: () -> Boolean,
+) : ParentWidget<ReplayControlBar>() {
+    private val trackList = ReplayTrackList().left(0).top(0)
+    private val trackViewport = ReplayOverflowPane(horizontal = true, preferParentVerticalScroll = hasVerticalOverflow)
+        .left(TIMELINE_SIDE_MARGIN).top(TIMELINE_CONTENT_TOP).child(trackList)
+    private val timelineViewport = ReplayOverflowPane(horizontal = true, preferParentVerticalScroll = hasVerticalOverflow).top(TIMELINE_CONTENT_TOP)
+    private val timeline = ReplayTimelineWidget { timelineViewport.hasOverflow || hasVerticalOverflow() }.left(0).top(0)
     internal val trackSplitter = ReplaySplitter(vertical = true) { x ->
         onTrackResize(x - area.x - TIMELINE_SIDE_MARGIN)
     }.top(TIMELINE_CONTENT_TOP).bottom(TIMELINE_BOTTOM).width(SPLITTER_SIZE)
@@ -139,15 +147,25 @@ class ReplayControlBar internal constructor(onTrackResize: (Int) -> Unit) : Pare
                 ),
         )
 
-        child(trackList)
-        child(timeline)
+        child(trackViewport)
+        child(timelineViewport.child(timeline))
         child(trackSplitter)
     }
 
-    internal fun setTrackWidth(width: Int) {
-        trackList.width(width)
-        trackSplitter.left(TIMELINE_SIDE_MARGIN + width)
-        timeline.left(TIMELINE_SIDE_MARGIN + width + SPLITTER_SIZE)
+    internal fun resizeTracks(trackWidth: Int, graphWidth: Int, height: Int) {
+        val viewHeight = (height - TIMELINE_CONTENT_TOP - TIMELINE_BOTTOM).coerceAtLeast(0)
+        val trackContentWidth = maxOf(trackWidth, TRACK_LIST_CONTENT_WIDTH)
+        val graphContentWidth = maxOf(graphWidth, TIMELINE_GRAPH_CONTENT_WIDTH)
+        val horizontalOverflow = trackContentWidth > trackWidth || graphContentWidth > graphWidth
+        val scrollbarHeight = if (horizontalOverflow) ReplayOverflowPane.SCROLLBAR_SIZE else 0
+        val contentHeight = (viewHeight - scrollbarHeight).coerceAtLeast(0)
+
+        trackList.width(trackContentWidth).height(contentHeight)
+        trackViewport.fit(trackWidth, viewHeight, trackContentWidth, contentHeight)
+        timeline.width(graphContentWidth).height(contentHeight)
+        timelineViewport.left(TIMELINE_SIDE_MARGIN + trackWidth + SPLITTER_SIZE)
+        timelineViewport.fit(graphWidth, viewHeight, graphContentWidth, contentHeight)
+        trackSplitter.left(TIMELINE_SIDE_MARGIN + trackWidth)
     }
 
     private fun transportButton(

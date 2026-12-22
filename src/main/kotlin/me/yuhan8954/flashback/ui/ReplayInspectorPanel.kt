@@ -1,8 +1,7 @@
 package me.yuhan8954.flashback.ui
 
 import com.cleanroommc.modularui.api.drawable.IKey
-import com.cleanroommc.modularui.widget.ScrollWidget
-import com.cleanroommc.modularui.widget.scroll.VerticalScrollData
+import com.cleanroommc.modularui.widget.ParentWidget
 import me.yuhan8954.flashback.ReplayLang
 import me.yuhan8954.flashback.editor.ReplayEditorController
 import me.yuhan8954.flashback.editor.ReplayTimelineEventType
@@ -10,9 +9,8 @@ import me.yuhan8954.flashback.editor.track.ReplayInterpolation
 import me.yuhan8954.flashback.replay.ReplayPlayer
 import java.util.Locale
 
-class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollData(false, 4)) {
+class ReplayInspectorPanel : ParentWidget<ReplayInspectorPanel>() {
     init {
-        scrollArea.scrollY.scrollSize = 350
         background(ReplayUiStyle.panelBackground(), ReplayUiStyle.panelBorder())
         child(ReplayTextWidget(ReplayLang.key("ui.inspector")).left(8).top(7).color(ReplayUiStyle.MUTED_TEXT_COLOR))
         child(ReplayTextWidget(IKey.dynamic { title() }).left(8).top(26).color(ReplayUiStyle.TEXT_COLOR))
@@ -41,7 +39,7 @@ class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollDa
                     .overlay(
                         IKey.dynamic {
                             val name = ReplayLang.text("ui.interpolation.${mode.serializedId}")
-                            if (ReplayPlayer.selectedInterpolation == mode) "§b$name" else name
+                            if (ReplayPlayer.selectedInterpolation == mode) "\u00A7b$name" else name
                         },
                     )
                     .onMousePressed { it == 0 && ReplayEditorController.updateSelectedInterpolation(mode) }
@@ -93,7 +91,7 @@ class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollDa
         )
         listOf("centerX", "centerY", "centerZ", "distance", "yaw", "pitch").forEachIndexed { index, field ->
             child(
-                ReplayButtonWidget().left(8).top(134 + index * 17).size(132, 16)
+                ReplayButtonWidget().left(8).right(12).top(134 + index * 17).height(16)
                     .background(ReplayUiStyle.buttonBackground())
                     .overlay(IKey.dynamic { orbitField(field) })
                     .onMousePressed { it == 0 && ReplayValueInput.beginOrbit(field) }
@@ -101,7 +99,9 @@ class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollDa
             )
         }
         child(
-            editorButton("ui.orbit.use_camera", 8, 290, 132) { ReplayEditorController.useCurrentCameraForOrbit() }
+            ReplayButtonWidget().left(8).right(12).top(290).height(ReplayEditorMetrics.BUTTON_HEIGHT)
+                .background(ReplayUiStyle.buttonBackground()).overlay(ReplayLang.key("ui.orbit.use_camera"))
+                .onMousePressed { it == 0 && ReplayEditorController.useCurrentCameraForOrbit() }
                 .setEnabledIf { ReplayPlayer.selectedCameraOrbit != null },
         )
         child(
@@ -269,5 +269,10 @@ class ReplayInspectorPanel : ScrollWidget<ReplayInspectorPanel>(VerticalScrollDa
     private fun changeCameraSpeed(multiplier: Double): Boolean {
         val speed = ReplayPlayer.cameraSpeed ?: return false
         return ReplayPlayer.setCameraSpeed(speed * multiplier)
+    }
+
+    companion object {
+        internal const val CONTENT_WIDTH = 148
+        internal const val CONTENT_HEIGHT = 350
     }
 }

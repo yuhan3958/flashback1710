@@ -3,6 +3,8 @@ package me.yuhan8954.flashback.ui
 import com.cleanroommc.modularui.screen.GuiScreenWrapper
 import me.yuhan8954.flashback.editor.ReplayEditorController
 import me.yuhan8954.flashback.replay.ReplayPlayer
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.ScaledResolution
 import org.lwjgl.input.Keyboard
 import org.lwjgl.input.Mouse
 
@@ -11,6 +13,22 @@ class ReplayUiScreen(
 ) : GuiScreenWrapper(
     editor,
 ) {
+    private var sceneHudResolution: ScaledResolution? = null
+
+    fun sceneViewport(displayWidth: Int, displayHeight: Int, scale: Int): ReplaySceneViewport =
+        editor.sceneViewport(displayWidth, displayHeight, scale)
+
+    fun drawSceneHud(partialTicks: Float, viewport: ReplaySceneViewport) {
+        val resolution = ScaledResolution(mc, viewport.width, viewport.height)
+        val mouseX = Mouse.getX() * resolution.scaledWidth / viewport.width
+        val mouseY = resolution.scaledHeight - (Mouse.getY() - viewport.y) * resolution.scaledHeight / viewport.height - 1
+        sceneHudResolution = resolution
+        try {
+            mc.ingameGUI.renderGameOverlay(partialTicks, true, mouseX, mouseY)
+        } finally {
+            sceneHudResolution = null
+        }
+    }
 
     override fun doesGuiPauseGame(): Boolean = false
 
@@ -122,6 +140,9 @@ class ReplayUiScreen(
     }
 
     companion object {
+        @JvmStatic
+        fun hudResolution(minecraft: Minecraft, width: Int, height: Int): ScaledResolution =
+            (minecraft.currentScreen as? ReplayUiScreen)?.sceneHudResolution ?: ScaledResolution(minecraft, width, height)
 
         private const val CAMERA_LOOK_BUTTON = 1
     }

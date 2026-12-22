@@ -16,7 +16,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-class ReplayTimelineWidget :
+class ReplayTimelineWidget(private val hasPanelOverflow: () -> Boolean = { false }) :
     Widget<ReplayTimelineWidget>(),
     Interactable {
 
@@ -272,7 +272,7 @@ class ReplayTimelineWidget :
         }
 
         2 -> {
-            interaction.beginPan(context.absMouseX)
+            interaction.beginPan(context.mouseX)
 
             Interactable.Result.SUCCESS
         }
@@ -305,6 +305,8 @@ class ReplayTimelineWidget :
         scrollDirection: UpOrDown,
         amount: Int,
     ): Boolean {
+        if (hasPanelOverflow() && !Interactable.hasControlDown()) return false
+
         val width =
             area.width
 
@@ -473,13 +475,11 @@ class ReplayTimelineWidget :
     }
 
     private fun selectKeyframeAtMouse(): Boolean {
-        val y = context.absMouseY - area.y
-        val trackId = ReplayTimelineHitTest.keyframeTrackAt(y, RULER_HEIGHT, ROW_HEIGHT) ?: return false
-        val mouseX = context.absMouseX - area.x
+        val trackId = ReplayTimelineHitTest.keyframeTrackAt(context.mouseY, RULER_HEIGHT, ROW_HEIGHT) ?: return false
         val nearest = ReplayTimelineHitTest.nearestKeyframe(
             trackId,
             ReplayPlayer.keyframeTimes(trackId),
-            mouseX,
+            context.mouseX,
             KEYFRAME_HIT_RADIUS,
         ) { timeToX(it.toDouble()) } ?: return false
         return ReplayEditorController.selectKeyframe(nearest.trackId, nearest.timestampNanos)
@@ -520,7 +520,7 @@ class ReplayTimelineWidget :
     }
 
     private fun panToMouse() {
-        viewport.pan(interaction.panDelta(context.absMouseX))
+        viewport.pan(interaction.panDelta(context.mouseX))
     }
 
     private fun panByWheel(
@@ -538,14 +538,7 @@ class ReplayTimelineWidget :
         scrollDirection: UpOrDown,
         width: Int,
     ) {
-        val relativeX =
-            (
-                context.absMouseX -
-                    area.x
-                ).coerceIn(
-                0,
-                width,
-            )
+        val relativeX = context.mouseX.coerceIn(0, width)
 
         viewport.zoom(relativeX, ZOOM_FACTOR.pow(scrollDirection.modifier.toDouble()))
     }
@@ -664,21 +657,10 @@ class ReplayTimelineWidget :
             width,
         )
 
-        val relativeX =
-            (
-                context.absMouseX -
-                    area.x
-                ).coerceIn(
-                0,
-                width,
-            )
-
-        val targetTimeNanos = viewport.xToTime(relativeX)
-
-        ReplayPlayer.seek(targetTimeNanos)
+        ReplayPlayer.seek(mouseTime())
     }
 
-    private fun mouseTime(): Long = viewport.xToTime((context.absMouseX - area.x).coerceIn(0, area.width))
+    private fun mouseTime(): Long = viewport.xToTime(context.mouseX.coerceIn(0, area.width))
 
     private fun ensureViewport(
         width: Int,
@@ -777,8 +759,8 @@ class ReplayTimelineWidget :
     companion object {
 
         private const val RULER_HEIGHT = ReplayEditorMetrics.TIMELINE_RULER_HEIGHT
-
         private const val ROW_HEIGHT = ReplayEditorMetrics.TRACK_ROW_HEIGHT
+
 
         private const val KEYFRAME_HIT_RADIUS = 5
 

@@ -5,7 +5,6 @@ flashback1710.ui.exit=종료
 flashback1710.ui.transport=재생
 flashback1710.ui.add_track=%s 추가
 flashback1710.ui.tracks=트랙
-flashback1710.ui.game_view=게임 화면
 flashback1710.ui.inspector=속성
 flashback1710.ui.use_pose=현재 시점 적용
 flashback1710.ui.move_here=현재 위치로 이동

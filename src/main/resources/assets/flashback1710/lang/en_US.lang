@@ -5,7 +5,6 @@ flashback1710.ui.exit=Exit
 flashback1710.ui.transport=TRANSPORT
 flashback1710.ui.add_track=Add %s
 flashback1710.ui.tracks=TRACKS
-flashback1710.ui.game_view=GAME VIEW
 flashback1710.ui.inspector=INSPECTOR
 flashback1710.ui.use_pose=Use pose
 flashback1710.ui.move_here=Move here

@@ -1,6 +1,8 @@
 # Replay UI Layout
 
 The replay screen has a game view, inspector, and full-width timeline below a toolbar.
+The editor draws the panels first, then renders the replay scene and HUD into the available game view.
+The camera projection uses the game view's aspect ratio as the dividers move.
 
 ```text
 +---------------------------+-------------+
@@ -22,7 +24,9 @@ Drag the handles on the panel edges to resize the editor:
 - Drag above the timeline to change its height and the height of the game view and inspector.
 - Drag between the track list and timeline to change the width of the track list.
 
-The editor retains these sizes while the client is running and limits them to the available space when the window is resized.
+Drag a panel all the way to the edge to collapse it. Drag the divider back to reopen it. When controls extend beyond a panel, use the wheel to scroll through them. If the panel overflows in both directions, use Shift + wheel to scroll horizontally.
+
+When the timeline overflows, Ctrl + wheel zooms its time scale and Ctrl + Shift + wheel pans it. The editor retains panel sizes while the client is running.
 
 ## Timeline interaction
 
