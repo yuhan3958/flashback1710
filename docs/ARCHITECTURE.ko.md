@@ -77,7 +77,7 @@ macOS와 Linux에서는 `./gradlew test`, `./gradlew runClient`를 쓴다. 처�
 
 `startNew`는 [ReplayLibrary](../src/main/kotlin/me/yuhan8954/flashback/io/ReplayLibrary.kt)에서 중복되지 않는 파일명을 얻는다. `start`는 기존 녹화를 닫고 [SnapshotCapture](../src/main/kotlin/me/yuhan8954/flashback/snapshot/SnapshotCapture.kt)로 월드 시간, 날씨, 플레이어, 로드된 청크, 타일 엔티티와 엔티티를 담는다. 청크는 월드의 구역이고 타일 엔티티는 상자처럼 블록에 붙은 추가 상태다. 이렇게 한 시점의 상태를 묶은 것이 **스냅샷**이다.
 
-[ReplayWriter](../src/main/kotlin/me/yuhan8954/flashback/io/ReplayWriter.kt)가 헤더와 최초 스냅샷을 쓴 다음 녹화 시작 시계를 잡는다. 파일 생성 날짜는 절대 시각인 밀리초로, 패킷과 체크포인트는 시작 이후 경과한 나노초로 저장한다.
+[ReplayWriter](../src/main/kotlin/me/yuhan8954/flashback/io/ReplayWriter.kt)가 최초 스냅샷을 큐에 넣은 다음 녹화 시계를 시작한다. 전용 스레드가 헤더와 스냅샷을 쓰고 델타 계산과 프레임 인코딩을 담당한다. 종료 시 큐를 비운다. 파일 생성 날짜는 절대 시각인 밀리초로, 패킷과 체크포인트는 시작 이후 경과한 나노초로 저장한다.
 
 ### 그 뒤에 바뀌는 것
 
@@ -85,7 +85,7 @@ macOS와 Linux에서는 `./gradlew test`, `./gradlew runClient`를 쓴다. 처�
 
 | 방향 | 녹화할 때 | 재생할 때 |
 | --- | --- | --- |
-| `CLIENTBOUND` 서버 → 클라이언트 | `channelRead0`에서 플레이용 핸들러를 확인하고 `record` 호출 | `ReplaySession.processClientboundPacket`이 재생 전용 핸들러로 전달 |
+| `CLIENTBOUND` 서버 → 클라이언트 | `processReceivedPackets`와 `channelRead0`의 우선 처리 경로에서 패킷 처리 전후에 `beginDispatch`와 `endDispatch` 호출 | `ReplaySession.processClientboundPacket`이 재생 전용 핸들러로 전달 |
 | `SERVERBOUND` 클라이언트 → 서버 | `recordOutbound`가 이동·회전, 슬롯 변경, 팔 휘두르기, 일부 캐릭터 동작을 담는 네 종류의 패킷만 통과시킴 | `ReplayPacketProcessor.applyPlayerAction`이 녹화 속 캐릭터에 직접 반영 |
 
 [ReplayPacketCodec](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayPacketCodec.kt)은 패킷 본문을 바이트로 변환한다. 모드 메시지인 `FMLProxyPacket`은 채널 이름도 필요하다. 원래 핸들러가 같은 버퍼를 계속 읽으므로 읽기 위치를 옮기지 않고 복사한다. [RecordedPacket](../src/main/kotlin/me/yuhan8954/flashback/replay/RecordedPacket.kt)은 이 바이트에 클래스명, 방향, 시각, 채널을 붙인 값이다.
@@ -96,7 +96,7 @@ macOS와 Linux에서는 `./gradlew test`, `./gradlew runClient`를 쓴다. 처�
 
 - **Delta**는 기본 30초마다 직전 스냅샷에 비해 바뀐 것과 사라진 것을 기록한다. [SnapshotDelta.create / apply](../src/main/java/me/yuhan8954/flashback/snapshot/SnapshotDelta.java)가 한 쌍이다.
 - **Full**은 기본 300초마다 독립적으로 복원할 수 있는 전체 상태를 쓴다. 두 주기가 겹치면 Full 하나만 쓴다. 각 주기를 0으로 설정하면 해당 종류가 꺼진다.
-- `packetIndex`는 그때까지 파일에 쓴 패킷 개수이며, 복원 후 **다음에 읽을 패킷의 0부터 시작하는 인덱스**이기도 하다. 네트워크 콜백과 클라이언트 틱이 같은 잠금을 사용하는 이유다.
+- `packetIndex`는 캡처 시점까지 적용한 패킷 개수이며, 복원 후 **다음에 읽을 패킷의 0부터 시작하는 인덱스**이기도 하다. 네트워크 콜백과 클라이언트 틱이 같은 잠금을 사용하는 이유다.
 
 `stop`이 writer를 닫으면 정상 종료 레코드가 붙는다. 파일 구조와 각 필드 크기는 [FORMAT.md](FORMAT.md)에 있다.
 
@@ -124,7 +124,7 @@ macOS와 Linux에서는 `./gradlew test`, `./gradlew runClient`를 쓴다. 처�
 
 | 단계 | 실행 순서 |
 | --- | --- |
-| START | `ReplayPlayer.beginTick` → [ReplayClock.update](../src/main/java/me/yuhan8954/flashback/replay/ReplayClock.java) → In/Out 범위 보정 → [ReplayPlayback.advanceFrom](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayPlayback.kt) → 월드 시각과 카메라 갱신 → 경계에서 정지 |
+| START | `ReplayPlayer.beginTick` → [ReplayClock.update](../src/main/java/me/yuhan8954/flashback/replay/ReplayClock.java) → In/Out 범위 보정 → [ReplayPlayback.advance](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayPlayback.kt) → 월드 시각과 카메라 갱신 → 경계에서 정지 |
 | 게임 갱신 | [ReplayWorld](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayWorld.kt)가 누적 재생 시각을 50ms로 나눈 값에서 지난번까지 완료한 틱을 뺀다. 그 횟수만큼 월드와 엔티티를 갱신한다. |
 | END | 자동 녹화 요청 확인 → `ReplayPlayer.tick`에서 시각 효과, 카메라, 소리와 역재생 프레임 갱신 → 녹화 체크포인트 확인 → HUD와 편집 화면 동기화 |
 
@@ -137,9 +137,9 @@ macOS와 Linux에서는 `./gradlew test`, `./gradlew runClient`를 쓴다. 처�
 **예를 들어 12초에서 65초로 이동해 보자.** 30초와 60초에 델타가 있고, 60초의 `packetIndex`가 420이라고 가정한다.
 
 1. 타임라인 빈 곳 클릭 → `ReplayTimelineWidget.seekToMouse` → `ReplayPlayer.seek` → `ReplayPlayback.seek`로 들어온다. 시간은 파일 전체 길이 안으로 제한한다. In/Out은 다음 `beginTick`에서 적용한다.
-2. [ReplaySegmentIndex](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplaySegment.kt)는 파일을 열 때 시작 스냅샷에 30초, 60초 델타를 차례로 적용해 각 구간의 시작 상태를 만들어 뒀다. `find`가 이진 탐색으로 60초 구간을 고른다.
+2. [ReplaySegmentIndex](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplaySegment.kt)는 이진 탐색으로 60초 구간을 고른다. 캐시에 없으면 시작 스냅샷에 30초, 60초 델타를 차례로 적용한다. 패킷과 체크포인트는 필요할 때 파일에서 읽는다.
 3. `restoreSegment`가 `session.reset`으로 60초 월드를 새로 만든다. 마지막 Full 또는 시작점부터 420번 직전까지의 수신 FML 패킷만 다시 적용해 모드 상태를 보충한다. 이 작업을 코드에서는 `bootstrap`이라 부른다.
-4. 커서를 420으로 맞춘다. `fastForwardTo`가 420번부터 65초까지 처리하고 시계와 월드를 65초에 맞춘다. 65초에 패킷이 없어도 시각은 정확히 65초다.
+4. 커서를 420으로 맞춘다. `forward`가 420번부터 65초까지 처리하고 시계와 월드를 65초에 맞춘다. 65초에 패킷이 없어도 시각은 정확히 65초다.
 5. 이전 역재생 프레임을 비우고 새 위치에서 한 장을 저장한다. 카메라와 시간대 효과도 갱신한다.
 
 이미 62초에 있었다면 같은 구간에서 앞으로 이동하므로 월드를 유지한다. 68초에서 65초로 직접 탐색하면 뒤로 이동하므로 60초 상태부터 복원한다. 이 동작은 음수 배속을 선택한 경우와 다르다.
@@ -151,11 +151,11 @@ macOS와 Linux에서는 `./gradlew test`, `./gradlew runClient`를 쓴다. 처�
 | 기록 | 보관하는 것 | 복원 방식 |
 | --- | --- | --- |
 | [ReplayMutationJournal](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayMutationJournal.kt) | 블록, 청크, 인벤토리, 날씨, 엔티티의 이전 상태 등 | [ReplayMutationTimeline](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayMutationTimeline.kt)이 목표보다 늦은 변경부터 역순으로 꺼내 취소한다. |
-| [ReplayReverseHistory](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayReverseHistory.kt) | [프레임](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayReverseFrame.kt)마다 위치, 방향, 속도와 패킷 인덱스 | 목표 전후 프레임 사이에서 위치와 각도를 보간한다. 인덱스는 앞쪽 프레임을 쓴다. |
+| [ReplayReverseHistory](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayReverseHistory.kt) | [프레임](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayReverseFrame.kt)마다 위치, 방향, 속도와 패킷 인덱스 | 앞쪽 프레임까지 되돌려 움직임, 시계 기준, 날씨와 커서를 복원한 뒤 목표 시각까지 진행한다. |
 
 엔티티를 저장하는 Minecraft 데이터 형식을 NBT라고 한다. [ReplayMutationState](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayMutationState.kt)는 NBT를 비교할 때 위치, 회전, 속도를 제외한다. 걷기만 해도 매번 큰 상태를 저장하는 일을 피하고, 움직임은 프레임에 맡긴다.
 
-[ReplayReversePlanner](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayReverseCoverage.kt)는 두 기록이 **모두** 목표를 포함하면 `IN_PLACE`를 고른다. 하나라도 부족하면 `REBUILD`를 고른다. 예를 들어 80초로 되감는데 이력이 부족하면 50초부터 80초까지 다시 진행하며 프레임을 만든다. 다음에 79.95초를 요청할 때도 쓸 수 있다. 복원 자체가 새 변경으로 기록되지 않도록 `withoutRecording`은 현재 월드의 저널에 적용한다.
+[ReplayReversePlanner](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayReverseCoverage.kt)는 두 기록이 **모두** 선택한 프레임을 포함하면 `IN_PLACE`를 고른다. 하나라도 부족하면 `REBUILD`를 고른다. 예를 들어 80초로 되감는데 이력이 부족하면 50초부터 80초까지 다시 진행하며 프레임을 만든다. 다음에 79.95초를 요청할 때도 쓸 수 있다. 복원 자체가 새 변경으로 기록되지 않도록 `withoutRecording`은 현재 월드의 저널에 적용한다.
 
 ## 편집과 렌더링
 

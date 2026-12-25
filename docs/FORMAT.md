@@ -202,6 +202,14 @@ The writer drains its FIFO and closes the data stream before appending this fram
 
 `recording.writerQueueMiB` (default 64) limits the estimated retained bytes of pending records. Producers wait in submission order when full. A single larger record requires a direct handoff to an idle worker. The client capture, worker baseline, in-flight job, and serialization buffers are separate from the pending budget. No v8 fields have changed.
 
+## In-memory index and ownership
+
+All three versions use a transient index. Each entry identifies the payload offset, payload length, type, replay nanoseconds, packet cursor and, for v8, the expected CRC32. The index also marks inbound FML packets for checkpoint bootstrap. No index bytes are written to disk.
+
+Opening a replay reads the initial snapshot and scans the full file. Packet bodies pass through a fixed scratch buffer. Checkpoint scans validate run lengths, counts, strings and individual compressed NBT values without expanding block arrays or keeping a decoded checkpoint. This preserves malformed-prefix detection even for valid CRCs. Legacy records use the same structural checks to find the next boundary.
+
+`ReplayReader` owns one synchronous 64 KiB buffered stream. Close it when done. Timestamp views and lookahead use the index. Accessing a record decodes it and verifies its frame on cache miss. Treat returned objects as read-only. A packet LRU defaults to 2 MiB. The segment index resolves in file order for tied timestamps and caches requested results up to an estimated 32 MiB. Larger entries bypass the caches. These limits exclude the initial world, the linear record index, temporary working state and Minecraft's live world and reverse history.
+
 ## Reader Recovery Status
 
 `ReplayReader.status` reports one of:

@@ -77,7 +77,7 @@ If two classes sound similar, ask **how long their state lives**. Stopping a rec
 
 `startNew` asks [ReplayLibrary](../src/main/kotlin/me/yuhan8954/flashback/io/ReplayLibrary.kt) for a unique filename. `start` closes any previous recording and calls [SnapshotCapture](../src/main/kotlin/me/yuhan8954/flashback/snapshot/SnapshotCapture.kt) to collect the time, weather, player, loaded chunks, tile entities and entities. A chunk is a section of the world. A tile entity stores extra data for a block, such as a chest's contents. Together, the captured values describe one instant in the world, called a **snapshot**.
 
-[ReplayWriter](../src/main/kotlin/me/yuhan8954/flashback/io/ReplayWriter.kt) writes the header and initial snapshot before the recording clock starts. File creation time uses milliseconds since the Unix epoch. Packet and checkpoint times use nanoseconds since recording started.
+[ReplayWriter](../src/main/kotlin/me/yuhan8954/flashback/io/ReplayWriter.kt) queues the initial snapshot before the recording clock starts. Its worker writes the header and snapshot, computes deltas, encodes frames and drains the queue on close. File creation time uses milliseconds since the Unix epoch. Packet and checkpoint times use nanoseconds since recording started.
 
 ### What changes next
 
@@ -85,7 +85,7 @@ If two classes sound similar, ask **how long their state lives**. Stopping a rec
 
 | Direction | During recording | During playback |
 | --- | --- | --- |
-| `CLIENTBOUND` server → client | `channelRead0` checks for a client play handler and calls `record`. | `ReplaySession.processClientboundPacket` forwards the packet to the replay handler. |
+| `CLIENTBOUND` server → client | `processReceivedPackets` and the priority branch of `channelRead0` bracket dispatch with `beginDispatch` and `endDispatch`. | `ReplaySession.processClientboundPacket` forwards the packet to the replay handler. |
 | `SERVERBOUND` client → server | `recordOutbound` accepts four packet families covering movement and rotation, slot changes, arm swings and selected player actions. | `ReplayPacketProcessor.applyPlayerAction` applies the action directly to the recorded character. |
 
 [ReplayPacketCodec](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayPacketCodec.kt) converts packet bodies to bytes. A mod message carried by `FMLProxyPacket` also needs its channel name. The live handler still needs to read the original buffer, so the codec copies unread bytes without moving its read position. [RecordedPacket](../src/main/kotlin/me/yuhan8954/flashback/replay/RecordedPacket.kt) pairs those bytes with the class name, direction, timestamp and optional channel.
@@ -96,7 +96,7 @@ A **checkpoint** provides a starting point for seeking through a long recording.
 
 - A **delta** records changes and removals since the preceding snapshot. The default interval is 30 seconds. See [SnapshotDelta.create and apply](../src/main/java/me/yuhan8954/flashback/snapshot/SnapshotDelta.java) for the two sides of this operation.
 - A **full checkpoint** stores a self-contained snapshot every 300 seconds by default. If both are due, the recorder writes one full checkpoint. Set either interval to zero to disable that kind.
-- `packetIndex` counts the packets already written. It doubles as the **zero-based index of the next packet to process** after restoration. Network callbacks and client ticks share a lock to keep the count in sync with file order.
+- `packetIndex` counts the preceding packets applied at capture. A checkpoint waits for dispatches to finish. It doubles as the **zero-based index of the next packet to process** after restoration. Network callbacks and client ticks share a lock to keep the count in sync with file order.
 
 When `stop` closes the writer, it adds a clean-close record. [FORMAT.md](FORMAT.md) describes the layout and field sizes.
 
@@ -124,7 +124,7 @@ Vanilla packet handlers read `thePlayer` directly. During inbound packet process
 
 | Phase | Order of operations |
 | --- | --- |
-| START | `ReplayPlayer.beginTick` → [ReplayClock.update](../src/main/java/me/yuhan8954/flashback/replay/ReplayClock.java) → enforce In/Out limits → [ReplayPlayback.advanceFrom](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayPlayback.kt) → update world time and camera → pause at a boundary |
+| START | `ReplayPlayer.beginTick` → [ReplayClock.update](../src/main/java/me/yuhan8954/flashback/replay/ReplayClock.java) → enforce In/Out limits → [ReplayPlayback.advance](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayPlayback.kt) → update world time and camera → pause at a boundary |
 | Game update | [ReplayWorld](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayWorld.kt) divides cumulative replay time by 50 ms and subtracts the number of completed ticks. The difference determines how many world and entity updates to run. |
 | END | Check for pending auto-recording → update visual overrides, camera, sound and reverse frames in `ReplayPlayer.tick` → check for a recording checkpoint → sync the editor with HUD visibility |
 
@@ -137,9 +137,9 @@ During forward playback, [ReplayPacketCursor.processThrough](../src/main/kotlin/
 **Suppose you jump from 12 seconds to 65 seconds.** The recording has deltas at 30 and 60 seconds. The 60-second checkpoint has a `packetIndex` of 420.
 
 1. Clicking empty space on the timeline calls `ReplayTimelineWidget.seekToMouse` → `ReplayPlayer.seek` → `ReplayPlayback.seek`. The seek clamps the target to the file duration. The next `beginTick` enforces the In/Out range.
-2. When the file opened, [ReplaySegmentIndex](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplaySegment.kt) applied the 30-second and 60-second deltas in order to build the starting state of each segment. Now `find` uses binary search to select the segment starting at 60 seconds.
+2. [ReplaySegmentIndex](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplaySegment.kt) searches checkpoint timestamps. On a cache miss it applies the 30-second and 60-second deltas in order. Packet and checkpoint lists load individual records on demand.
 3. `restoreSegment` calls `session.reset` to build a fresh world from the 60-second state. To fill in mod state, it replays only inbound FML packets from the last full checkpoint or the beginning of the recording up to, but excluding, index 420. The code calls this step `bootstrap`.
-4. The cursor moves to index 420. `fastForwardTo` processes packets from there through 65 seconds and aligns the clock and world to exactly 65 seconds, even if no packet arrived at that instant.
+4. The cursor moves to index 420. `forward` processes packets from there through 65 seconds and aligns the clock and world to exactly 65 seconds, even if no packet arrived at that instant.
 5. Playback clears old reverse frames, captures one at the new position and refreshes the camera and time-of-day effects.
 
 Starting at 62 seconds instead would keep the current world because the target is ahead in the same segment. Jumping from 68 seconds back to 65 seconds restores the 60-second state first. Choosing a negative speed takes a separate path.
@@ -151,11 +151,11 @@ Packets often contain only the value **after** a change. A chest slot update, fo
 | History | What it stores | How it restores state |
 | --- | --- | --- |
 | [ReplayMutationJournal](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayMutationJournal.kt) | Previous states of blocks, chunks, inventory, weather and entities | [ReplayMutationTimeline](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayMutationTimeline.kt) returns changes after the target, newest first, so the journal can undo them in reverse order. |
-| [ReplayReverseHistory](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayReverseHistory.kt) | Positions, rotations, velocities and the packet index for each [frame](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayReverseFrame.kt) | Interpolate movement between frames around the target. Take the packet index from the earlier frame. |
+| [ReplayReverseHistory](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayReverseHistory.kt) | Positions, rotations, velocities and the packet index for each [frame](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayReverseFrame.kt) | Undo to the earlier frame, restore its motion, clock baseline, weather and cursor, then advance to the target. |
 
 Minecraft uses a data format called NBT to store entity state. [ReplayMutationState](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayMutationState.kt) ignores position, rotation and velocity when comparing NBT. This keeps walking alone from generating a large journal entry for every step. Motion frames already cover those changes.
 
-[ReplayReversePlanner](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayReverseCoverage.kt) chooses `IN_PLACE` when **both** histories cover the target. Otherwise, it chooses `REBUILD`. For instance, if the history needed to rewind to 80 seconds is missing, playback recreates frames from 50 to 80 seconds. The next request for 79.95 seconds can reuse them. Because rebuilding can replace the world, `withoutRecording` must suspend the current world's journal to keep restoration from recording itself as another change.
+[ReplayReversePlanner](../src/main/kotlin/me/yuhan8954/flashback/replay/ReplayReverseCoverage.kt) chooses `IN_PLACE` when **both** histories cover the selected frame. Otherwise, it chooses `REBUILD`. For instance, if the history needed to rewind to 80 seconds is missing, playback recreates frames from 50 to 80 seconds. The next request for 79.95 seconds can reuse them. Because rebuilding can replace the world, `withoutRecording` must suspend the current world's journal to keep restoration from recording itself as another change.
 
 ## Editing and rendering
 

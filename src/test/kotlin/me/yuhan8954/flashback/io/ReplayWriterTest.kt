@@ -62,6 +62,7 @@ class ReplayWriterTest {
         val full = reader.checkpoints.single() as ReplayCheckpoint.Full
         assertEquals(1024, full.packetIndex)
         assertEquals(2, full.snapshot.player.inventory.mainInventory.single()!!.getInteger("count"))
+        reader.close()
     }
 
     @Test
@@ -76,6 +77,7 @@ class ReplayWriterTest {
         val prefix = ReplayReader(file)
         assertEquals(ReplayReadStatus.TRUNCATED, prefix.status)
         assertEquals("good", prefix.packets.single().packetClass)
+        prefix.close()
     }
 
     @Test
@@ -89,6 +91,6 @@ class ReplayWriterTest {
             Thread.interrupted()
         }
         assertFailsWith<IOException> { writer.close() }
-        assertEquals(ReplayReadStatus.TRUNCATED, ReplayReader(file).status)
+        assertEquals(ReplayReadStatus.TRUNCATED, ReplayReader(file).use { it.status })
     }
 }

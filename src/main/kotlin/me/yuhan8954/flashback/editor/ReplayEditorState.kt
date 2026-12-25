@@ -47,21 +47,13 @@ class ReplayEditorState(
     checkpointTimes: List<Long>,
 ) {
 
-    private val packetEvents =
-        packetTimes.map {
-            ReplayTimelineEvent(
-                it,
-                ReplayTimelineEventType.PACKET,
-            )
-        }
+    private val packetEvents = events(packetTimes, ReplayTimelineEventType.PACKET)
+    private val checkpointEvents = events(checkpointTimes, ReplayTimelineEventType.CHECKPOINT)
 
-    private val checkpointEvents =
-        checkpointTimes.map {
-            ReplayTimelineEvent(
-                it,
-                ReplayTimelineEventType.CHECKPOINT,
-            )
-        }
+    private fun events(times: List<Long>, type: ReplayTimelineEventType) = object : AbstractList<ReplayTimelineEvent>() {
+        override val size get() = times.size
+        override fun get(index: Int) = ReplayTimelineEvent(times[index], type)
+    }
 
     private val markers =
         mutableListOf<ReplayMarker>()

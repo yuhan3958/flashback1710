@@ -18,7 +18,14 @@ object SnapshotReader {
     private const val MAX_ENTITIES = 1_000_000
     private const val MAX_NBT_BYTES = 64 * 1024 * 1024
 
-    fun read(input: DataInput): ReplaySnapshot {
+    fun read(input: DataInput): ReplaySnapshot = parse(input, true)
+
+    // Validate counts, RLE and individual NBT blobs during indexing without expanding the world.
+    internal fun scan(input: DataInput) {
+        parse(input, false)
+    }
+
+    private fun parse(input: DataInput, materialize: Boolean): ReplaySnapshot {
         val dimensionId =
             input.readInt()
 
@@ -57,14 +64,8 @@ object SnapshotReader {
             "Invalid snapshot chunk count: $chunkCount"
         }
 
-        val chunks =
-            List(
-                chunkCount,
-            ) {
-                readChunk(
-                    input,
-                )
-            }
+        val chunks = ArrayList<ReplayChunkSnapshot>()
+        repeat(chunkCount) { readChunk(input, materialize)?.let(chunks::add) }
 
         val tileEntityCount =
             input.readInt()
@@ -77,19 +78,11 @@ object SnapshotReader {
                 tileEntityCount
         }
 
-        val tileEntities =
-            List(
-                tileEntityCount,
-            ) {
-                ReplayTileEntitySnapshot(
-                    x = input.readInt(),
-                    y = input.readInt(),
-                    z = input.readInt(),
-                    nbt = readNbt(
-                        input,
-                    ),
-                )
-            }
+        val tileEntities = ArrayList<ReplayTileEntitySnapshot>()
+        repeat(tileEntityCount) {
+            val tile = ReplayTileEntitySnapshot(input.readInt(), input.readInt(), input.readInt(), readNbt(input))
+            if (materialize) tileEntities.add(tile)
+        }
 
         val entityCount =
             input.readInt()
@@ -101,14 +94,11 @@ object SnapshotReader {
                 entityCount
         }
 
-        val entities =
-            List(
-                entityCount,
-            ) {
-                readEntity(
-                    input,
-                )
-            }
+        val entities = ArrayList<ReplayEntitySnapshot>()
+        repeat(entityCount) {
+            val entity = readEntity(input)
+            if (materialize) entities.add(entity)
+        }
 
         return ReplaySnapshot(
             dimensionId = dimensionId,
@@ -255,9 +245,7 @@ object SnapshotReader {
         null
     }
 
-    private fun readChunk(
-        input: DataInput,
-    ): ReplayChunkSnapshot {
+    private fun readChunk(input: DataInput, materialize: Boolean): ReplayChunkSnapshot? {
         val chunkX =
             input.readInt()
 
@@ -273,15 +261,8 @@ object SnapshotReader {
             "Invalid snapshot block run count: $runCount"
         }
 
-        val blockIds =
-            IntArray(
-                BLOCKS_PER_CHUNK,
-            )
-
-        val metadata =
-            ByteArray(
-                BLOCKS_PER_CHUNK,
-            )
+        val blockIds = if (materialize) IntArray(BLOCKS_PER_CHUNK) else null
+        val metadata = if (materialize) ByteArray(BLOCKS_PER_CHUNK) else null
 
         var blockIndex = 0
 
@@ -299,25 +280,14 @@ object SnapshotReader {
 
             require(
                 runLength > 0 &&
-                    blockIndex + runLength <=
-                    BLOCKS_PER_CHUNK,
+                    runLength <= BLOCKS_PER_CHUNK - blockIndex,
             ) {
                 "Invalid snapshot block run length: " +
                     runLength
             }
 
-            for (
-            index in
-            blockIndex until
-                blockIndex + runLength
-            ) {
-                blockIds[index] =
-                    blockId
-
-                metadata[index] =
-                    blockMetadata
-            }
-
+            blockIds?.fill(blockId, blockIndex, blockIndex + runLength)
+            metadata?.fill(blockMetadata, blockIndex, blockIndex + runLength)
             blockIndex +=
                 runLength
         }
@@ -346,6 +316,7 @@ object SnapshotReader {
             biomes,
         )
 
+        if (blockIds == null || metadata == null) return null
         return ReplayChunkSnapshot(
             chunkX = chunkX,
             chunkZ = chunkZ,

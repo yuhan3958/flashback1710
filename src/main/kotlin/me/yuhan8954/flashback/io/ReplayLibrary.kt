@@ -91,25 +91,16 @@ object ReplayLibrary {
     private fun readEntry(
         file: File,
     ): ReplayLibraryEntry = try {
-        val reader =
-            ReplayReader(
-                file,
+        ReplayReader(file).use { reader ->
+            ReplayLibraryEntry(
+                file = file,
+                metadata = reader.metadata,
+                status = reader.status,
+                durationNanos = reader.durationNanos,
+                packetCount = reader.packets.size,
+                playable = true,
             )
-
-        ReplayLibraryEntry(
-            file =
-            file,
-            metadata =
-            reader.metadata,
-            status =
-            reader.status,
-            durationNanos =
-            reader.durationNanos,
-            packetCount =
-            reader.packets.size,
-            playable =
-            true,
-        )
+        }
     } catch (
         throwable: Throwable,
     ) {

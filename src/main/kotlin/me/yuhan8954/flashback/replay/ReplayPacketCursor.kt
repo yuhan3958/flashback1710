@@ -6,6 +6,7 @@ package me.yuhan8954.flashback.replay
  * index는 처리할 다음 패킷의 위치다. 같은 시각에 기록된 패킷도 파일 순서를 유지한다.
  */
 internal class ReplayPacketCursor(private val packets: List<RecordedPacket>) {
+    private val source = packets as? PacketSource
     var index = 0
         private set
 
@@ -14,7 +15,7 @@ internal class ReplayPacketCursor(private val packets: List<RecordedPacket>) {
     }
 
     fun processThrough(targetNanos: Long, process: (RecordedPacket) -> Unit) {
-        while (index < packets.size && packets[index].timestampNanos <= targetNanos) {
+        while (index < packets.size && (source?.timestamp(index) ?: packets[index].timestampNanos) <= targetNanos) {
             process(packets[index])
             index++
         }
@@ -26,6 +27,7 @@ internal class ReplayPacketCursor(private val packets: List<RecordedPacket>) {
         val start = bundle.startPacketIndex.coerceIn(0, packets.size)
         val end = bundle.endPacketIndex.coerceIn(start, packets.size)
         for (i in start until end) {
+            if (source?.bootstrap(i) == false) continue
             val packet = packets[i]
             if (ReplayBootstrapPolicy.shouldReplay(packet)) process(packet)
         }

@@ -28,6 +28,7 @@ object ReplayPlayer {
 
     private val clock = ReplayClock()
     private var session: ReplaySession? = null
+    private var openReader: ReplayReader? = null
     private var playback: ReplayPlayback? = null
     private var editorState: ReplayEditorState? = null
     private var replayFile: File? = null
@@ -115,30 +116,36 @@ object ReplayPlayer {
     fun play(file: File) {
         stop()
         val reader = ReplayReader(file)
-        val newSession = ReplaySession(Minecraft.getMinecraft())
-        val newPlayback = ReplayPlayback(reader, newSession, clock)
+        openReader = reader
+        try {
+            val newSession = ReplaySession(Minecraft.getMinecraft())
+            val newPlayback = ReplayPlayback(reader, newSession, clock)
 
-        replayFile = file
-        editorState = loadEditor(file, reader)
-        clock.reset()
-        clock.setSpeedAutomation { editorState?.speedAt(it)?.toDouble() ?: 1.0 }
+            replayFile = file
+            editorState = loadEditor(file, reader)
+            clock.reset()
+            clock.setSpeedAutomation { editorState?.speedAt(it)?.toDouble() ?: 1.0 }
 
-        newSession.open(reader.snapshot)
-        session = newSession
-        playback = newPlayback
-        newPlayback.start()
-        playing = true
+            newSession.open(reader.snapshot)
+            session = newSession
+            playback = newPlayback
+            newPlayback.start()
+            playing = true
 
-        visualOverrides.activate()
-        refreshVisualOverrides()
-        ReplayUiController.open()
-        Flashback1710.LOG.info("Playback started with {} packets", newPlayback.packetCount)
+            visualOverrides.activate()
+            refreshVisualOverrides()
+            ReplayUiController.open()
+            Flashback1710.LOG.info("Playback started with {} packets", newPlayback.packetCount)
+        } catch (failure: Throwable) {
+            stop()
+            throw failure
+        }
     }
 
     private fun loadEditor(file: File, reader: ReplayReader): ReplayEditorState {
         val editor = ReplayEditorState(
-            packetTimes = reader.packets.map { it.timestampNanos },
-            checkpointTimes = reader.checkpoints.map { it.timestampNanos },
+            packetTimes = reader.packetTimes,
+            checkpointTimes = reader.checkpointTimes,
         )
         runCatching { ReplayEditStore.load(file, editor) }
             .onFailure { Flashback1710.LOG.warn("Could not load edits for {}", file.name, it) }
@@ -147,6 +154,8 @@ object ReplayPlayer {
 
     fun stop() {
         playing = false
+        openReader?.close()
+        openReader = null
         visualOverrides.clear()
         ReplayUiController.close()
         session?.close()

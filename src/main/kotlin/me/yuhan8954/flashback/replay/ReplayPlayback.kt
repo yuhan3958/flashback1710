@@ -68,12 +68,11 @@ internal class ReplayPlayback(
     }
 
     fun seek(target: Long) {
-        val segment = segments.find(target)
         withReconstruction {
             // Seeking forward in the same segment only requires the remaining packets.
             // 같은 구간에서 앞으로만 이동하면 이미 적용한 패킷을 다시 처리할 필요가 없다.
-            if (target < position || segment.startTimeNanos > position) {
-                restoreSegment(segment)
+            if (segments.needsRestore(position, target)) {
+                restoreSegment(segments.find(target))
             }
             forward(target)
             clock.seek(target)
@@ -99,7 +98,9 @@ internal class ReplayPlayback(
     private fun reverseTo(target: Long) = withReconstruction {
         val frame = history.atOrBefore(target)
         val world = session.world
-        if (frame == null || world.mutationJournal.coverage?.contains(frame.timestampNanos) != true) {
+        if (frame == null ||
+            ReplayReversePlanner.choose(frame.timestampNanos, world.mutationJournal.coverage, history.coverage) == ReplayReversePath.REBUILD
+        ) {
             rebuildHistory(target)
         } else {
             // Undo to the exact same boundary as the saved transforms and cursor. Interpolating

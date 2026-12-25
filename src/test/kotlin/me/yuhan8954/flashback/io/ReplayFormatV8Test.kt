@@ -22,6 +22,15 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ReplayFormatV8Test {
+    private val readers = mutableListOf<ReplayReader>()
+
+    private fun openReplay(file: java.io.File) = ReplayReader(file).also(readers::add)
+
+    @kotlin.test.AfterTest
+    fun closeReaders() {
+        readers.forEach(ReplayReader::close)
+    }
+
 
     @Test
     fun `v8 round trip preserves packet metadata and clean close`() {
@@ -62,7 +71,7 @@ class ReplayFormatV8Test {
         }
 
         val reader =
-            ReplayReader(
+            openReplay(
                 file,
             )
 
@@ -132,7 +141,7 @@ class ReplayFormatV8Test {
 
         val metadata =
             assertNotNull(
-                ReplayReader(
+                openReplay(
                     file,
                 ).metadata,
             )
@@ -191,7 +200,7 @@ class ReplayFormatV8Test {
         }
 
         val reader =
-            ReplayReader(
+            openReplay(
                 file,
             )
 
@@ -268,7 +277,7 @@ class ReplayFormatV8Test {
         )
 
         val reader =
-            ReplayReader(
+            openReplay(
                 file,
             )
 
@@ -332,7 +341,7 @@ class ReplayFormatV8Test {
         )
 
         val reader =
-            ReplayReader(
+            openReplay(
                 file,
             )
 
@@ -395,7 +404,7 @@ class ReplayFormatV8Test {
         )
 
         val reader =
-            ReplayReader(
+            openReplay(
                 file,
             )
 
@@ -450,7 +459,7 @@ class ReplayFormatV8Test {
         )
 
         val reader =
-            ReplayReader(
+            openReplay(
                 file,
             )
 
@@ -501,7 +510,7 @@ class ReplayFormatV8Test {
         }
 
         val reader =
-            ReplayReader(
+            openReplay(
                 file,
             )
 
@@ -554,7 +563,7 @@ class ReplayFormatV8Test {
         }
 
         val reader =
-            ReplayReader(
+            openReplay(
                 file,
             )
 
@@ -588,7 +597,7 @@ class ReplayFormatV8Test {
 
         assertEquals(
             ReplayReadStatus.CLEAN,
-            ReplayReader(
+            openReplay(
                 file,
             ).status,
         )
@@ -642,10 +651,11 @@ class ReplayFormatV8Test {
             writeInt(bytes, second + 5, crc.value.toInt())
             file.writeBytes(bytes.copyOfRange(0, payloadStart) + payload + bytes.copyOfRange(end, bytes.size))
 
-            val reader = ReplayReader(file)
-            assertEquals(ReplayReadStatus.CORRUPT, reader.status)
-            assertEquals(listOf(10L), reader.packets.map { it.timestampNanos })
-            assertEquals(10L, reader.durationNanos)
+            ReplayReader(file).use { reader ->
+                assertEquals(ReplayReadStatus.CORRUPT, reader.status)
+                assertEquals(listOf(10L), reader.packets.map { it.timestampNanos })
+                assertEquals(10L, reader.durationNanos)
+            }
         } finally {
             file.delete()
         }

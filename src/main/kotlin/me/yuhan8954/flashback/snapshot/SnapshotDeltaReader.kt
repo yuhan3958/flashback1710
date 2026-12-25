@@ -8,6 +8,18 @@ object SnapshotDeltaReader {
     private const val MAX_REMOVED_TILE_ENTITIES = 1_000_000
     private const val MAX_REMOVED_ENTITIES = 1_000_000
 
+    internal fun scan(input: DataInput) {
+        SnapshotReader.scan(input)
+        fun skipPositions(max: Int, fields: Int) {
+            val count = input.readInt()
+            require(count in 0..max)
+            repeat(count * fields) { input.readInt() }
+        }
+        skipPositions(MAX_REMOVED_CHUNKS, 2)
+        skipPositions(MAX_REMOVED_TILE_ENTITIES, 3)
+        skipPositions(MAX_REMOVED_ENTITIES, 1)
+    }
+
     fun read(input: DataInput): ReplaySnapshotDelta {
         val snapshot =
             SnapshotReader.read(
