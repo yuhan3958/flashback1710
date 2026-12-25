@@ -33,10 +33,28 @@ class ReplayTimelineViewport {
     fun xToTime(x: Int): Long = (visibleStartNanos + x * nanosPerPixel).roundToLong().coerceIn(0L, durationNanos)
 
     fun zoom(x: Int, factor: Double) {
+        // Recompute the start so the time under the cursor stays at the same x coordinate after zooming.
+        // 확대 전 마우스 아래의 시각이 확대 후에도 같은 x좌표에 오도록 시작점을 역산한다.
         val anchor = xToTime(x)
         val fit = fitScale()
         nanosPerPixel = (nanosPerPixel / factor).coerceIn(minOf(5_000_000.0, fit), fit)
         visibleStartNanos = anchor - x * nanosPerPixel
+        clamp()
+    }
+
+    /**
+     * Scroll only within the outer 8% of the view. Leave space on the left during reverse playback.
+     *
+     * 가장자리 8%까지 접근한 경우에만 스크롤한다. 역재생에서는 왼쪽에 여유를 둔다.
+     */
+    fun followPlayhead(timeNanos: Long) {
+        val span = width * nanosPerPixel
+        val margin = span * FOLLOW_MARGIN
+        val offset = timeNanos - visibleStartNanos
+        when {
+            offset > span - margin -> visibleStartNanos = timeNanos - span * FOLLOW_POSITION
+            offset < margin -> visibleStartNanos = timeNanos - span * (1.0 - FOLLOW_POSITION)
+        }
         clamp()
     }
 
@@ -64,6 +82,8 @@ class ReplayTimelineViewport {
     }
 
     private companion object {
+        const val FOLLOW_MARGIN = 0.08
+        const val FOLLOW_POSITION = 0.82
         const val MINOR_DIVISIONS = 5L
         val NICE_STEPS_NANOS = longArrayOf(
             50_000_000L, 100_000_000L, 250_000_000L, 500_000_000L,

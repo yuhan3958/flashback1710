@@ -86,24 +86,26 @@ object FlashbackRuntime {
     @SubscribeEvent
     fun onClientTick(event: TickEvent.ClientTickEvent) {
         when (event.phase) {
-            TickEvent.Phase.START ->
-                ReplayPlayer.beginTick()
+            TickEvent.Phase.START -> ReplayPlayer.beginTick()
+            TickEvent.Phase.END -> {
+                startPendingRecording()
+                ReplayPlayer.tick()
+                ReplayRecorder.tick()
+                ReplayUiController.syncHudVisibility()
+            }
+        }
+    }
 
-            TickEvent.Phase.END ->
-                {
-                    if (pendingAutoRecord) {
-                        val mc = Minecraft.getMinecraft()
-                        if (mc.theWorld != null && mc.thePlayer != null && !ReplayPlayer.playing) {
-                            pendingAutoRecord = false
-                            if (ReplayRecorder.currentFile == null) {
-                                ReplayRecorder.startNew(java.io.File(mc.mcDataDir, "replays"))
-                            }
-                        }
-                    }
-                    ReplayPlayer.tick()
-                    ReplayRecorder.tick()
-                    ReplayUiController.syncHudVisibility()
-                }
+    // The connection event can precede world or player creation. Wait until both are ready for the first snapshot.
+    // 접속 이벤트 시점에는 월드나 플레이어가 없을 수 있어 첫 스냅샷을 찍을 수 있는 틱까지 기다린다.
+    private fun startPendingRecording() {
+        if (!pendingAutoRecord) return
+        val minecraft = Minecraft.getMinecraft()
+        if (minecraft.theWorld == null || minecraft.thePlayer == null || ReplayPlayer.playing) return
+
+        pendingAutoRecord = false
+        if (ReplayRecorder.currentFile == null) {
+            ReplayRecorder.startNew(ReplayLibraryController.replayDirectory)
         }
     }
 

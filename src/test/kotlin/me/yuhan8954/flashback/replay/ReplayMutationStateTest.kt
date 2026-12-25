@@ -2,10 +2,18 @@ package me.yuhan8954.flashback.replay
 
 import net.minecraft.nbt.NBTTagCompound
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ReplayMutationStateTest {
+
+    @Test
+    fun yawUsesTheShortestArcAndHoldsTheLastKnownAngle() {
+        assertEquals(180f, interpolateYaw(179f, -179f, 0.5))
+        assertEquals(-180f, interpolateYaw(-179f, 179f, 0.5))
+        assertEquals(42f, interpolateYaw(42f, null, 0.5))
+    }
 
     @Test
     fun `journal player comparison ignores transform-only changes`() {

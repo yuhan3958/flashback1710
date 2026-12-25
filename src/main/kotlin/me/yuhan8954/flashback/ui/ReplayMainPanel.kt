@@ -20,8 +20,7 @@ class ReplayMainPanel private constructor(private val editor: EditorPanel) : Mod
         super.onResize(width, height)
     }
 
-    internal fun sceneViewport(displayWidth: Int, displayHeight: Int, scale: Int): ReplaySceneViewport =
-        editor.sceneViewport(displayWidth, displayHeight, scale)
+    internal fun sceneViewport(displayWidth: Int, displayHeight: Int, scale: Int): ReplaySceneViewport = editor.sceneViewport(displayWidth, displayHeight, scale)
 
     internal fun beginResize(x: Int, y: Int): Boolean {
         activeSplitter = editor.beginResize(x, y)
@@ -84,8 +83,7 @@ class ReplayMainPanel private constructor(private val editor: EditorPanel) : Mod
             updateLayout(area.width, area.height)
         }
 
-        fun sceneViewport(displayWidth: Int, displayHeight: Int, scale: Int): ReplaySceneViewport =
-            ReplaySceneViewport.fromEditor(viewWidth, viewHeight, displayWidth, displayHeight, scale)
+        fun sceneViewport(displayWidth: Int, displayHeight: Int, scale: Int): ReplaySceneViewport = ReplaySceneViewport.fromEditor(viewWidth, viewHeight, displayWidth, displayHeight, scale)
 
         fun updateLayout(width: Int, height: Int) {
             val inspectorWidth = layout.inspectorWidth(width)

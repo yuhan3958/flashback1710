@@ -19,324 +19,82 @@ import net.minecraft.world.WorldSettings
 import net.minecraft.world.WorldType
 import java.util.UUID
 
-class ReplaySession(
-    val minecraft: Minecraft,
-) {
-
-    lateinit var networkManager:
-        ReplayNetworkManager
+/**
+ * Preserves the original Minecraft references while the replay owns the client world.
+ * Between open and close, any number of resets can replace the replay world without changing where we return.
+ *
+ * Minecraft의 월드 참조를 빌려 쓰는 동안 원래 상태를 보관한다.
+ * open → reset(0회 이상) → close 순서이며 reset은 복귀할 대상을 바꾸지 않는다.
+ */
+class ReplaySession(val minecraft: Minecraft) {
+    lateinit var networkManager: ReplayNetworkManager
+        private set
+    lateinit var handler: ReplayNetHandler
+        private set
+    lateinit var world: ReplayWorld
         private set
 
-    lateinit var handler:
-        ReplayNetHandler
+    /**
+     * The spectator handles input and sound. [recordedPlayer] represents the recorded character.
+     *
+     * 입력과 소리를 담당하는 관전자. 녹화 속 캐릭터는 [recordedPlayer]다.
+     */
+    lateinit var player: EntityClientPlayerMP
         private set
-
-    lateinit var world:
-        ReplayWorld
-        private set
-
-    lateinit var player:
-        EntityClientPlayerMP
-        private set
-
     lateinit var recordedPlayer: EntityReplayPlayer
         private set
-
-    lateinit var cameraController:
-        ReplayCameraController
+    lateinit var cameraController: ReplayCameraController
         private set
 
-    private val statFileWriter =
-        StatFileWriter()
+    private val statFileWriter = StatFileWriter()
+    private var liveWorld: WorldClient? = null
+    private var livePlayer: EntityClientPlayerMP? = null
+    private var liveViewEntity: EntityLivingBase? = null
+    private var livePlayerController: PlayerControllerMP? = null
 
-    private var liveWorld:
-        WorldClient? =
-        null
-
-    private var livePlayer:
-        EntityClientPlayerMP? =
-        null
-
-    private var liveViewEntity:
-        EntityLivingBase? =
-        null
-
-    private var livePlayerController:
-        PlayerControllerMP? =
-        null
-
-    var active =
-        false
+    var active = false
         private set
 
-    fun open(
-        snapshot: ReplaySnapshot,
-    ) {
+    fun open(snapshot: ReplaySnapshot) {
         close()
+        liveWorld = minecraft.theWorld
+        livePlayer = minecraft.thePlayer
+        liveViewEntity = minecraft.renderViewEntity
+        livePlayerController = minecraft.playerController
 
-        liveWorld =
-            minecraft.theWorld
-
-        livePlayer =
-            minecraft.thePlayer
-
-        liveViewEntity =
-            minecraft.renderViewEntity
-
-        livePlayerController =
-            minecraft.playerController
-
-        networkManager =
-            ReplayNetworkManager()
-
-        handler =
-            ReplayNetHandler(
-                minecraft,
-                networkManager,
-            )
-
-        networkManager.setNetHandler(
-            handler,
-        )
-
-        val settings =
-            WorldSettings(
-                snapshot.seed,
-                WorldSettings.GameType.CREATIVE,
-                false,
-                false,
-                WorldType.DEFAULT,
-            )
-
-        world =
-            ReplayWorld(
-                handler =
-                handler,
-                settings =
-                settings,
-                dimension =
-                snapshot.dimensionId,
-                difficulty =
-                EnumDifficulty.NORMAL,
-                profiler =
-                minecraft.mcProfiler,
-            )
-
-        (
-            handler as
-                AccessorNetHandlerPlayClient
-            ).setReplayWorld(
-            world,
-        )
-
-        val recordedProfile =
-            GameProfile(
-                snapshot.player.profileId
-                    ?.let(
-                        UUID::fromString,
-                    ),
-                snapshot.player.profileName,
-            )
-
-        recordedPlayer =
-            EntityReplayPlayer(
-                minecraft,
-                world,
-                minecraft.session,
-                handler,
-                statFileWriter,
-                recordedProfile,
-            )
-
-        recordedPlayer.movementInput = MovementInput()
-
-        player =
-            EntityReplaySpectator(
-                minecraft,
-                world,
-                minecraft.session,
-                handler,
-                statFileWriter,
-            )
-
-        player.setPositionAndRotation(
-            snapshot.player.x,
-            snapshot.player.y,
-            snapshot.player.z,
-            snapshot.player.yaw,
-            snapshot.player.pitch,
-        )
-
+        createWorld(snapshot)
+        placeSpectator(snapshot)
         try {
-            minecraft.thePlayer =
-                player
-
-            minecraft.playerController =
-                PlayerControllerMP(minecraft, handler).also {
-                    it.setGameType(WorldSettings.GameType.CREATIVE)
-                }
-
-            minecraft.loadWorld(
-                world,
-                "Loading replay...",
-            )
-
-            SnapshotRestorer.restore(
-                world,
-                recordedPlayer,
-                snapshot,
-            )
-
-            cameraController =
-                ReplayCameraController(
-                    this,
-                )
-
-            check(
-                cameraController.enable(),
-            ) {
-                "Replay free camera could not be enabled"
-            }
-
-            active =
-                true
-        } catch (
-            throwable: Throwable,
-        ) {
+            loadWorld(snapshot, "Loading replay...")
+            check(cameraController.enable()) { "Replay free camera could not be enabled" }
+            active = true
+        } catch (failure: Throwable) {
             restoreLiveWorld()
-            throw throwable
+            throw failure
         }
     }
 
     fun reset(snapshot: ReplaySnapshot) {
-        check(active) {
-            "Replay session is not active"
-        }
-
+        check(active) { "Replay session is not active" }
         val currentScreen = minecraft.currentScreen
         val freeCameraActive = cameraController.state.active
-        val currentView = minecraft.renderViewEntity
-        val cameraX = currentView?.posX ?: snapshot.player.x
-        val cameraY = currentView?.posY ?: snapshot.player.y
-        val cameraZ = currentView?.posZ ?: snapshot.player.z
-        val cameraYaw = currentView?.rotationYaw ?: snapshot.player.yaw
-        val cameraPitch = currentView?.rotationPitch ?: snapshot.player.pitch
+        val view = minecraft.renderViewEntity
+        val x = view?.posX ?: snapshot.player.x
+        val y = view?.posY ?: snapshot.player.y
+        val z = view?.posZ ?: snapshot.player.z
+        val yaw = view?.rotationYaw ?: snapshot.player.yaw
+        val pitch = view?.rotationPitch ?: snapshot.player.pitch
 
         cameraController.close()
-
-        networkManager = ReplayNetworkManager()
-
-        handler =
-            ReplayNetHandler(
-                minecraft,
-                networkManager,
-            )
-
-        networkManager.setNetHandler(
-            handler,
-        )
-
-        val settings =
-            WorldSettings(
-                snapshot.seed,
-                WorldSettings.GameType.CREATIVE,
-                false,
-                false,
-                WorldType.DEFAULT,
-            )
-
-        world =
-            ReplayWorld(
-                handler =
-                handler,
-                settings =
-                settings,
-                dimension =
-                snapshot.dimensionId,
-                difficulty =
-                EnumDifficulty.NORMAL,
-                profiler =
-                minecraft.mcProfiler,
-            )
-
-        (
-            handler as
-                AccessorNetHandlerPlayClient
-            ).setReplayWorld(
-            world,
-        )
-
-        val recordedProfile =
-            GameProfile(
-                snapshot.player.profileId
-                    ?.let(
-                        UUID::fromString,
-                    ),
-                snapshot.player.profileName,
-            )
-
-        recordedPlayer =
-            EntityReplayPlayer(
-                minecraft,
-                world,
-                minecraft.session,
-                handler,
-                statFileWriter,
-                recordedProfile,
-            )
-
-        recordedPlayer.movementInput = MovementInput()
-
-        player =
-            EntityReplaySpectator(
-                minecraft,
-                world,
-                minecraft.session,
-                handler,
-                statFileWriter,
-            )
-
+        createWorld(snapshot)
         if (freeCameraActive) {
-            player.setPositionAndRotation(
-                cameraX,
-                cameraY - player.eyeHeight,
-                cameraZ,
-                cameraYaw,
-                cameraPitch,
-            )
+            // enable() adds eye height. Subtract it here to prevent the camera from rising on every seek.
+            // enable()은 관전자의 눈높이를 더한다. 탐색할 때마다 시점이 올라가지 않도록 미리 뺀다.
+            player.setPositionAndRotation(x, y - player.eyeHeight, z, yaw, pitch)
         } else {
-            player.setPositionAndRotation(
-                snapshot.player.x,
-                snapshot.player.y,
-                snapshot.player.z,
-                snapshot.player.yaw,
-                snapshot.player.pitch,
-            )
+            placeSpectator(snapshot)
         }
-
-        minecraft.thePlayer =
-            player
-
-        minecraft.playerController =
-            PlayerControllerMP(minecraft, handler).also {
-                it.setGameType(WorldSettings.GameType.CREATIVE)
-            }
-
-        minecraft.loadWorld(
-            world,
-            "Seeking replay...",
-        )
-
-        SnapshotRestorer.restore(
-            world,
-            recordedPlayer,
-            snapshot,
-        )
-
-        cameraController =
-            ReplayCameraController(
-                this,
-            )
+        loadWorld(snapshot, "Seeking replay...")
 
         if (freeCameraActive) {
             minecraft.renderViewEntity = player
@@ -344,29 +102,50 @@ class ReplaySession(
         } else {
             minecraft.renderViewEntity = recordedPlayer
         }
-
-        if (
-            currentScreen != null &&
-            minecraft.currentScreen !== currentScreen
-        ) {
-            minecraft.displayGuiScreen(
-                currentScreen,
-            )
+        if (currentScreen != null && minecraft.currentScreen !== currentScreen) {
+            minecraft.displayGuiScreen(currentScreen)
         }
+    }
+
+    private fun createWorld(snapshot: ReplaySnapshot) {
+        networkManager = ReplayNetworkManager()
+        handler = ReplayNetHandler(minecraft, networkManager)
+        networkManager.setNetHandler(handler)
+
+        val settings = WorldSettings(snapshot.seed, WorldSettings.GameType.CREATIVE, false, false, WorldType.DEFAULT)
+        world = ReplayWorld(handler, settings, snapshot.dimensionId, EnumDifficulty.NORMAL, minecraft.mcProfiler)
+        (handler as AccessorNetHandlerPlayClient).setReplayWorld(world)
+
+        val profile = GameProfile(snapshot.player.profileId?.let(UUID::fromString), snapshot.player.profileName)
+        recordedPlayer = EntityReplayPlayer(minecraft, world, minecraft.session, handler, statFileWriter, profile)
+        recordedPlayer.movementInput = MovementInput()
+        player = EntityReplaySpectator(minecraft, world, minecraft.session, handler, statFileWriter)
+    }
+
+    private fun placeSpectator(snapshot: ReplaySnapshot) {
+        val start = snapshot.player
+        player.setPositionAndRotation(start.x, start.y, start.z, start.yaw, start.pitch)
+    }
+
+    private fun loadWorld(snapshot: ReplaySnapshot, message: String) {
+        minecraft.thePlayer = player
+        minecraft.playerController = PlayerControllerMP(minecraft, handler).also {
+            it.setGameType(WorldSettings.GameType.CREATIVE)
+        }
+        minecraft.loadWorld(world, message)
+        SnapshotRestorer.restore(world, recordedPlayer, snapshot)
+        cameraController = ReplayCameraController(this)
     }
 
     fun close() {
-        if (!active) {
-            return
-        }
-
+        if (!active) return
         cameraController.close()
-
         active = false
-
         restoreLiveWorld()
     }
 
+    // Vanilla handlers read thePlayer directly. Restore the spectator immediately afterwards for input.
+    // 바닐라 패킷 핸들러는 thePlayer를 직접 참조한다. 입력을 받을 관전자는 처리 직후 복구한다.
     fun processClientboundPacket(packet: Packet) {
         try {
             minecraft.thePlayer = recordedPlayer
@@ -396,40 +175,16 @@ class ReplaySession(
 
     private fun restoreLiveWorld() {
         minecraft.playerController = livePlayerController
-
-        val restoredWorld =
-            liveWorld
-
-        val restoredPlayer =
-            livePlayer
-
-        if (
-            restoredWorld != null &&
-            restoredPlayer != null
-        ) {
-            minecraft.thePlayer =
-                restoredPlayer
-
-            minecraft.loadWorld(
-                restoredWorld,
-                "Returning to world...",
-            )
-
-            minecraft.renderViewEntity =
-                liveViewEntity
-                    ?: restoredPlayer
-
-            minecraft.displayGuiScreen(
-                null,
-            )
+        val restoredWorld = liveWorld
+        val restoredPlayer = livePlayer
+        if (restoredWorld != null && restoredPlayer != null) {
+            minecraft.thePlayer = restoredPlayer
+            minecraft.loadWorld(restoredWorld, "Returning to world...")
+            minecraft.renderViewEntity = liveViewEntity ?: restoredPlayer
+            minecraft.displayGuiScreen(null)
         } else {
-            minecraft.loadWorld(
-                null,
-            )
-
-            minecraft.displayGuiScreen(
-                GuiMainMenu(),
-            )
+            minecraft.loadWorld(null)
+            minecraft.displayGuiScreen(GuiMainMenu())
         }
 
         liveWorld = null

@@ -619,6 +619,38 @@ class ReplayFormatV8Test {
             )
         }
     }
+
+    @Test
+    fun rejectsEntireFrameWhenValidChecksumCoversExtraData() {
+        val file = Files.createTempFile("flashback-extra-byte", ".fbr").toFile()
+        try {
+            ReplayWriter(file, snapshot()).use {
+                it.write(packet(10L, byteArrayOf(1)))
+                it.write(packet(20L, byteArrayOf(2)))
+            }
+            val bytes = file.readBytes()
+            val first = firstFrameOffset(bytes)
+            val second = first + frameTotalLength(bytes, first)
+            val payloadStart = second + FRAME_HEADER_BYTES
+            val end = second + frameTotalLength(bytes, second)
+            val payload = bytes.copyOfRange(payloadStart, end) + 42.toByte()
+            val crc = java.util.zip.CRC32().apply {
+                update(ReplayWriter.RECORD_PACKET)
+                update(payload)
+            }
+            writeInt(bytes, second + 1, payload.size)
+            writeInt(bytes, second + 5, crc.value.toInt())
+            file.writeBytes(bytes.copyOfRange(0, payloadStart) + payload + bytes.copyOfRange(end, bytes.size))
+
+            val reader = ReplayReader(file)
+            assertEquals(ReplayReadStatus.CORRUPT, reader.status)
+            assertEquals(listOf(10L), reader.packets.map { it.timestampNanos })
+            assertEquals(10L, reader.durationNanos)
+        } finally {
+            file.delete()
+        }
+    }
+
     private fun writeLegacyPacket(
         output: DataOutputStream,
         packet: RecordedPacket,

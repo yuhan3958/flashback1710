@@ -17,6 +17,7 @@ class ReplayNetworkManager : NetworkManager(false) {
         packet: Packet,
         vararg listeners: io.netty.util.concurrent.GenericFutureListener<*>,
     ) {
+        // A replay has no live server. Drop outbound packets here.
         // Replay 세계에는 실제 서버가 없다.
         // client -> server 패킷은 삭제.
     }

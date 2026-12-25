@@ -12,524 +12,156 @@ import java.io.DataInputStream
 import java.io.EOFException
 import java.io.File
 import java.io.FileInputStream
-import java.util.zip.CRC32
 
-class ReplayReader(
-    file: File,
-) {
-
+/**
+ * Reads packets and checkpoints in one pass. See docs/FORMAT.md for the binary layout.
+ *
+ * 파일을 한 번 읽어 패킷과 체크포인트 목록을 만든다. 바이너리 규격은 docs/FORMAT.md 참조.
+ */
+class ReplayReader(file: File) {
     val snapshot: ReplaySnapshot
-
     val packets: List<RecordedPacket>
-
     val checkpoints: List<ReplayCheckpoint>
-
     val durationNanos: Long
-
     val metadata: ReplayMetadata?
-
     val status: ReplayReadStatus
-
-    val cleanClose: Boolean
-        get() =
-            status ==
-                ReplayReadStatus.CLEAN
+    val cleanClose: Boolean get() = status == ReplayReadStatus.CLEAN
 
     init {
-        val loadedPackets =
-            mutableListOf<RecordedPacket>()
-
-        val loadedCheckpoints =
-            mutableListOf<ReplayCheckpoint>()
-
-        lateinit var loadedSnapshot:
-            ReplaySnapshot
-
-        var loadedMetadata:
-            ReplayMetadata? =
-            null
-
-        var readStatus =
-            ReplayReadStatus.LEGACY
-
-        DataInputStream(
-            BufferedInputStream(
-                FileInputStream(file),
-            ),
-        ).use { input ->
-
-            val magic =
-                input.readInt()
-
-            require(
-                magic == ReplayWriter.MAGIC,
-            ) {
-                "Invalid Flashback replay"
-            }
-
-            val version =
-                input.readInt()
-
-            require(
-                version == 6 ||
-                    version ==
-                    ReplayWriter.LEGACY_FORMAT_VERSION ||
-                    version ==
-                    ReplayWriter.FORMAT_VERSION,
-            ) {
+        val records = Records()
+        DataInputStream(BufferedInputStream(FileInputStream(file))).use { input ->
+            require(input.readInt() == ReplayWriter.MAGIC) { "Invalid Flashback replay" }
+            val version = input.readInt()
+            require(version == 6 || version == ReplayWriter.LEGACY_FORMAT_VERSION || version == ReplayWriter.FORMAT_VERSION) {
                 "Unsupported replay version: $version"
             }
 
-            if (
-                version ==
-                ReplayWriter.FORMAT_VERSION
-            ) {
-                loadedMetadata =
-                    readMetadata(
-                        input,
-                    )
-            }
-
-            loadedSnapshot =
-                SnapshotReader.read(
-                    input,
-                )
-
-            when (version) {
-                6 ->
-                    readVersion6(
-                        input,
-                        loadedPackets,
-                    )
-
-                ReplayWriter.LEGACY_FORMAT_VERSION ->
-                    readVersion7(
-                        input,
-                        loadedPackets,
-                        loadedCheckpoints,
-                    )
-
-                ReplayWriter.FORMAT_VERSION ->
-                    readStatus =
-                        readVersion8(
-                            input,
-                            loadedPackets,
-                            loadedCheckpoints,
-                        )
+            // Propagate header and snapshot errors. Without a starting world, later packets cannot be applied.
+            // 헤더나 최초 스냅샷이 없으면 이후 패킷을 적용할 기준 월드가 없다. 이 단계의 오류는 호출자에게 전달한다.
+            metadata = if (version == ReplayWriter.FORMAT_VERSION) readMetadata(input) else null
+            snapshot = SnapshotReader.read(input)
+            status = if (version == ReplayWriter.FORMAT_VERSION) {
+                readVersion8(input, records)
+            } else {
+                readLegacy(input, version, records)
             }
         }
-
-        snapshot =
-            loadedSnapshot
-
-        packets =
-            loadedPackets
-
-        checkpoints =
-            loadedCheckpoints
-
-        metadata =
-            loadedMetadata
-
-        status =
-            readStatus
-
-        durationNanos =
-            maxOf(
-                packets.lastOrNull()
-                    ?.timestampNanos ?: 0L,
-                checkpoints.lastOrNull()
-                    ?.timestampNanos ?: 0L,
-            )
+        packets = records.packets
+        checkpoints = records.checkpoints
+        durationNanos = maxOf(packets.lastOrNull()?.timestampNanos ?: 0L, checkpoints.lastOrNull()?.timestampNanos ?: 0L)
     }
 
-    private fun readVersion6(
-        input: DataInputStream,
-        packets: MutableList<RecordedPacket>,
-    ) {
+    private class Records {
+        val packets = mutableListOf<RecordedPacket>()
+        val checkpoints = mutableListOf<ReplayCheckpoint>()
+    }
+
+    private fun readLegacy(input: DataInputStream, version: Int, records: Records): ReplayReadStatus {
+        // Both legacy formats end at EOF. Only v7 prefixes each record with a type byte.
+        // v6은 패킷만 연속 저장하고 v7부터 종류 바이트가 있다. 두 형식 모두 EOF로 끝난다.
         while (true) {
             try {
-                packets +=
-                    readPacket(
-                        input,
-                    )
+                val type = if (version == 6) ReplayWriter.RECORD_PACKET else input.readUnsignedByte()
+                readRecord(input, type, records, framed = false)
             } catch (_: EOFException) {
-                break
+                return ReplayReadStatus.LEGACY
             }
         }
     }
 
-    private fun readVersion7(
-        input: DataInputStream,
-        packets: MutableList<RecordedPacket>,
-        checkpoints: MutableList<ReplayCheckpoint>,
-    ) {
+    private fun readVersion8(input: DataInputStream, records: Records): ReplayReadStatus {
         while (true) {
+            val type: Int
+            val expectedCrc: Int
+            val payload: ByteArray
             try {
-                when (
-                    input.readUnsignedByte()
-                ) {
-                    ReplayWriter.RECORD_PACKET ->
-                        packets +=
-                            readPacket(
-                                input,
-                            )
-
-                    ReplayWriter.RECORD_FULL_CHECKPOINT ->
-                        checkpoints +=
-                            ReplayCheckpoint.Full(
-                                timestampNanos =
-                                input.readLong(),
-                                packetIndex =
-                                input.readInt(),
-                                snapshot =
-                                SnapshotReader.read(
-                                    input,
-                                ),
-                            )
-
-                    ReplayWriter.RECORD_DELTA_CHECKPOINT ->
-                        checkpoints +=
-                            ReplayCheckpoint.Delta(
-                                timestampNanos =
-                                input.readLong(),
-                                packetIndex =
-                                input.readInt(),
-                                delta =
-                                SnapshotDeltaReader.read(
-                                    input,
-                                ),
-                            )
-
-                    else ->
-                        error(
-                            "Unknown replay record type",
-                        )
-                }
-            } catch (_: EOFException) {
-                break
-            }
-        }
-    }
-
-    private fun readVersion8(
-        input: DataInputStream,
-        packets: MutableList<RecordedPacket>,
-        checkpoints: MutableList<ReplayCheckpoint>,
-    ): ReplayReadStatus {
-        while (true) {
-            val type =
-                try {
-                    input.readUnsignedByte()
-                } catch (_: EOFException) {
-                    return ReplayReadStatus.TRUNCATED
-                }
-
-            val payloadLength =
-                try {
-                    input.readInt()
-                } catch (_: EOFException) {
-                    return ReplayReadStatus.TRUNCATED
-                }
-
-            val expectedCrc =
-                try {
-                    input.readInt()
-                } catch (_: EOFException) {
-                    return ReplayReadStatus.TRUNCATED
-                }
-
-            if (
-                payloadLength !in
-                0..ReplayWriter.MAX_RECORD_BYTES
-            ) {
-                return ReplayReadStatus.CORRUPT
-            }
-
-            val payload =
-                ByteArray(
-                    payloadLength,
-                )
-
-            try {
-                input.readFully(
-                    payload,
-                )
+                type = input.readUnsignedByte()
+                val length = input.readInt()
+                expectedCrc = input.readInt()
+                if (length !in 0..ReplayWriter.MAX_RECORD_BYTES) return ReplayReadStatus.CORRUPT
+                payload = ByteArray(length)
+                input.readFully(payload)
             } catch (_: EOFException) {
                 return ReplayReadStatus.TRUNCATED
             }
 
-            val actualCrc =
-                CRC32().apply {
-                    update(
-                        type,
-                    )
-                    update(
-                        payload,
-                    )
-                }.value.toInt()
-
-            if (
-                actualCrc !=
-                expectedCrc
-            ) {
-                return ReplayReadStatus.CORRUPT
+            if (ReplayWriter.recordCrc(type, payload) != expectedCrc) return ReplayReadStatus.CORRUPT
+            if (type == ReplayWriter.RECORD_CLEAN_CLOSE) {
+                return if (payload.isEmpty()) ReplayReadStatus.CLEAN else ReplayReadStatus.CORRUPT
             }
 
-            if (
-                type ==
-                ReplayWriter.RECORD_CLEAN_CLOSE
-            ) {
-                return if (
-                    payload.isEmpty()
-                ) {
-                    ReplayReadStatus.CLEAN
-                } else {
-                    ReplayReadStatus.CORRUPT
-                }
-            }
-
-            val record =
-                DataInputStream(
-                    ByteArrayInputStream(
-                        payload,
-                    ),
-                )
-
+            // The whole frame is already in memory. EOF here means a length inside the frame is invalid.
+            // 위에서 프레임 전체를 확보했다. 여기서 발생하는 EOF는 파일 잘림이 아니라 내부 길이 오류다.
             try {
-                when (type) {
-                    ReplayWriter.RECORD_PACKET ->
-                        packets +=
-                            readPacket(
-                                record,
-                            )
-
-                    ReplayWriter.RECORD_FULL_CHECKPOINT ->
-                        checkpoints +=
-                            ReplayCheckpoint.Full(
-                                timestampNanos =
-                                record.readLong(),
-                                packetIndex =
-                                record.readInt(),
-                                snapshot =
-                                SnapshotReader.read(
-                                    record,
-                                ),
-                            )
-
-                    ReplayWriter.RECORD_DELTA_CHECKPOINT ->
-                        checkpoints +=
-                            ReplayCheckpoint.Delta(
-                                timestampNanos =
-                                record.readLong(),
-                                packetIndex =
-                                record.readInt(),
-                                delta =
-                                SnapshotDeltaReader.read(
-                                    record,
-                                ),
-                            )
-
-                    else ->
-                        return ReplayReadStatus.CORRUPT
-                }
-            } catch (
-                throwable: Throwable,
-            ) {
-                if (
-                    throwable is
-                        VirtualMachineError
-                ) {
-                    throw throwable
-                }
-
-                return ReplayReadStatus.CORRUPT
-            }
-
-            if (
-                record.available() !=
-                0
-            ) {
+                readRecord(DataInputStream(ByteArrayInputStream(payload)), type, records, framed = true)
+            } catch (failure: Throwable) {
+                if (failure is VirtualMachineError) throw failure
                 return ReplayReadStatus.CORRUPT
             }
         }
     }
 
-    private fun readMetadata(
-        input: DataInputStream,
-    ): ReplayMetadata = ReplayMetadata(
-        createdAtEpochMillis =
-        input.readLong(),
-        minecraftVersion =
-        readString(
-            input,
-        ),
-        flashbackVersion =
-        readString(
-            input,
-        ),
-        gtnhVersion =
-        readNullableString(
-            input,
-        ),
-        modFingerprint =
-        readNullableString(
-            input,
-        ),
+    private fun readRecord(input: DataInputStream, type: Int, records: Records, framed: Boolean) {
+        // Only check available() on the byte array for one frame. Validate before appending
+        // so a corrupt record can never become a packet or seek point.
+        // available()은 단일 프레임의 ByteArrayInputStream에만 사용한다. 검증 전에 목록을 바꾸면
+        // 손상된 마지막 레코드까지 재생하거나 탐색 기준으로 사용하는 문제가 생긴다.
+        fun requireEndOfFrame() {
+            if (framed) require(input.available() == 0) { "Unexpected replay record data" }
+        }
+
+        when (type) {
+            ReplayWriter.RECORD_PACKET -> {
+                val packet = readPacket(input)
+                requireEndOfFrame()
+                records.packets += packet
+            }
+            ReplayWriter.RECORD_FULL_CHECKPOINT, ReplayWriter.RECORD_DELTA_CHECKPOINT -> {
+                val timestamp = input.readLong()
+                val index = input.readInt()
+                val checkpoint = if (type == ReplayWriter.RECORD_FULL_CHECKPOINT) {
+                    ReplayCheckpoint.Full(timestamp, index, SnapshotReader.read(input))
+                } else {
+                    ReplayCheckpoint.Delta(timestamp, index, SnapshotDeltaReader.read(input))
+                }
+                requireEndOfFrame()
+                records.checkpoints += checkpoint
+            }
+            else -> error("Unknown replay record type: $type")
+        }
+    }
+
+    private fun readMetadata(input: DataInputStream) = ReplayMetadata(
+        createdAtEpochMillis = input.readLong(),
+        minecraftVersion = readString(input),
+        flashbackVersion = readString(input),
+        gtnhVersion = readNullableString(input),
+        modFingerprint = readNullableString(input),
     )
 
-    private fun readPacket(
-        input: DataInputStream,
-    ): RecordedPacket {
-        val timestamp =
-            input.readLong()
-
-        val flowIndex =
-            input.readUnsignedByte()
-
-        require(
-            flowIndex <
-                PacketFlow.entries.size,
-        ) {
-            "Invalid packet flow: $flowIndex"
-        }
-
-        val flow =
-            PacketFlow.entries[
-                flowIndex,
-            ]
-
-        val classLength =
-            input.readInt()
-
-        require(
-            classLength in
-                1..ReplayWriter.MAX_TEXT_BYTES,
-        )
-
-        val classBytes =
-            ByteArray(
-                classLength,
-            )
-
-        input.readFully(
-            classBytes,
-        )
-
-        val channelLength =
-            input.readInt()
-
-        val channel =
-            if (channelLength < 0) {
-                null
-            } else {
-                require(
-                    channelLength <=
-                        ReplayWriter.MAX_TEXT_BYTES,
-                )
-
-                val channelBytes =
-                    ByteArray(
-                        channelLength,
-                    )
-
-                input.readFully(
-                    channelBytes,
-                )
-
-                channelBytes.toString(
-                    Charsets.UTF_8,
-                )
-            }
-
-        val payloadLength =
-            input.readInt()
-
-        require(
-            payloadLength in
-                0..ReplayWriter.MAX_PACKET_BYTES,
-        )
-
-        val payload =
-            ByteArray(
-                payloadLength,
-            )
-
-        input.readFully(
-            payload,
-        )
-
-        return RecordedPacket(
-            timestampNanos =
-            timestamp,
-            packetClass =
-            classBytes.toString(
-                Charsets.UTF_8,
-            ),
-            payload =
-            payload,
-            channel =
-            channel,
-            flow =
-            flow,
-        )
+    private fun readPacket(input: DataInputStream): RecordedPacket {
+        val timestamp = input.readLong()
+        val flowIndex = input.readUnsignedByte()
+        require(flowIndex < PacketFlow.entries.size) { "Invalid packet flow: $flowIndex" }
+        val packetClass = readString(input)
+        require(packetClass.isNotEmpty()) { "Empty packet class" }
+        val channel = readNullableString(input)
+        val length = input.readInt()
+        require(length in 0..ReplayWriter.MAX_PACKET_BYTES) { "Invalid packet length: $length" }
+        val payload = ByteArray(length)
+        input.readFully(payload)
+        return RecordedPacket(timestamp, packetClass, payload, channel, PacketFlow.entries[flowIndex])
     }
 
-    private fun readString(
-        input: DataInputStream,
-    ): String {
-        val length =
-            input.readInt()
-
-        require(
-            length in
-                0..ReplayWriter.MAX_TEXT_BYTES,
-        ) {
-            "Invalid replay text length: $length"
-        }
-
-        val bytes =
-            ByteArray(
-                length,
-            )
-
-        input.readFully(
-            bytes,
-        )
-
-        return bytes.toString(
-            Charsets.UTF_8,
-        )
+    private fun readNullableString(input: DataInputStream): String? {
+        val length = input.readInt()
+        return if (length < 0) null else readString(input, length)
     }
 
-    private fun readNullableString(
-        input: DataInputStream,
-    ): String? {
-        val length =
-            input.readInt()
-
-        if (length < 0) {
-            return null
-        }
-
-        require(
-            length <=
-                ReplayWriter.MAX_TEXT_BYTES,
-        ) {
-            "Invalid replay text length: $length"
-        }
-
-        val bytes =
-            ByteArray(
-                length,
-            )
-
-        input.readFully(
-            bytes,
-        )
-
-        return bytes.toString(
-            Charsets.UTF_8,
-        )
+    private fun readString(input: DataInputStream, length: Int = input.readInt()): String {
+        require(length in 0..ReplayWriter.MAX_TEXT_BYTES) { "Invalid replay text length: $length" }
+        val bytes = ByteArray(length)
+        input.readFully(bytes)
+        return bytes.toString(Charsets.UTF_8)
     }
 }

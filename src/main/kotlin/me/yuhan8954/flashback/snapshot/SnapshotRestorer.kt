@@ -28,6 +28,8 @@ object SnapshotRestorer {
             snapshot,
         )
 
+        // Restore chunks before applying tile entity NBT so each tile can find its block.
+        // 타일 엔티티는 해당 위치의 블록을 찾을 수 있어야 한다. 청크 복원 후에 NBT를 적용한다.
         snapshot.chunks.forEach {
             restoreChunk(
                 world,

@@ -29,8 +29,12 @@ public abstract class MixinEntityRenderer {
 
     @Unique
     private static final int flashback1710$FRAME_ATTRIBUTES = GL11.GL_VIEWPORT_BIT | GL11.GL_SCISSOR_BIT
-        | GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_CURRENT_BIT
-        | GL11.GL_TRANSFORM_BIT | GL11.GL_TEXTURE_BIT;
+        | GL11.GL_ENABLE_BIT
+        | GL11.GL_COLOR_BUFFER_BIT
+        | GL11.GL_DEPTH_BUFFER_BIT
+        | GL11.GL_CURRENT_BIT
+        | GL11.GL_TRANSFORM_BIT
+        | GL11.GL_TEXTURE_BIT;
 
     @Shadow
     private Minecraft mc;
@@ -54,8 +58,10 @@ public abstract class MixinEntityRenderer {
         }
     }
 
-    @Inject(method = "updateCameraAndRender", at = @At(value = "INVOKE",
-        target = "Lnet/minecraft/client/Minecraft;isFramerateLimitBelowMax()Z"), cancellable = true)
+    @Inject(
+        method = "updateCameraAndRender",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;isFramerateLimitBelowMax()Z"),
+        cancellable = true)
     private void flashback1710$renderReplayEditor(float partialTicks, CallbackInfo ci) {
         if (!(mc.currentScreen instanceof ReplayUiScreen) || !ReplayPlayer.INSTANCE.getPlaying()) {
             return;
@@ -64,7 +70,8 @@ public abstract class MixinEntityRenderer {
         ReplayUiScreen screen = (ReplayUiScreen) mc.currentScreen;
         ScaledResolution resolution = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight);
         long deadline = mc.isFramerateLimitBelowMax()
-            ? renderEndNanoTime + 1_000_000_000L / mc.gameSettings.limitFramerate : 0L;
+            ? renderEndNanoTime + 1_000_000_000L / mc.gameSettings.limitFramerate
+            : 0L;
 
         GL11.glPushAttrib(flashback1710$FRAME_ATTRIBUTES);
         GL11.glMatrixMode(GL11.GL_PROJECTION);
@@ -78,8 +85,9 @@ public abstract class MixinEntityRenderer {
             } finally {
                 GL11.glPopAttrib();
             }
-            ReplaySceneViewport viewport = screen.sceneViewport(mc.displayWidth, mc.displayHeight,
-                resolution.getScaleFactor());
+            // Drawing the panels can resize or close the screen. Resolve the scene rectangle afterwards.
+            ReplaySceneViewport viewport = screen
+                .sceneViewport(mc.displayWidth, mc.displayHeight, resolution.getScaleFactor());
             boolean renderScene = !viewport.isEmpty() && mc.currentScreen == screen && mc.theWorld != null;
             if (renderScene) {
                 flashback1710$sceneViewport = viewport;
@@ -110,13 +118,15 @@ public abstract class MixinEntityRenderer {
 
     @Unique
     private void flashback1710$clipScene(ReplaySceneViewport viewport) {
+        // The viewport maps the projection. Scissoring also confines buffer clears to the scene.
         GL11.glViewport(0, viewport.getY(), viewport.getWidth(), viewport.getHeight());
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
         GL11.glScissor(0, viewport.getY(), viewport.getWidth(), viewport.getHeight());
     }
 
     @Unique
-    private void flashback1710$drawEditorPanels(ReplayUiScreen screen, ScaledResolution resolution, float partialTicks) {
+    private void flashback1710$drawEditorPanels(ReplayUiScreen screen, ScaledResolution resolution,
+        float partialTicks) {
         GL11.glViewport(0, 0, mc.displayWidth, mc.displayHeight);
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
         GL11.glColorMask(true, true, true, true);
@@ -137,8 +147,9 @@ public abstract class MixinEntityRenderer {
         MinecraftForge.EVENT_BUS.post(new DrawScreenEvent.Post(screen, mouseX, mouseY, partialTicks));
     }
 
-    @Redirect(method = "renderWorld", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glViewport(IIII)V",
-        remap = false))
+    @Redirect(
+        method = "renderWorld",
+        at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glViewport(IIII)V", remap = false))
     private void flashback1710$applySceneViewport(int x, int y, int width, int height) {
         ReplaySceneViewport viewport = flashback1710$sceneViewport;
         if (viewport == null) {
@@ -148,8 +159,11 @@ public abstract class MixinEntityRenderer {
         }
     }
 
-    @Redirect(method = "renderWorld", at = @At(value = "INVOKE",
-        target = "Lnet/minecraft/client/renderer/ActiveRenderInfo;updateRenderInfo(Lnet/minecraft/entity/player/EntityPlayer;Z)V"))
+    @Redirect(
+        method = "renderWorld",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/ActiveRenderInfo;updateRenderInfo(Lnet/minecraft/entity/player/EntityPlayer;Z)V"))
     private void flashback1710$updateSceneCameraInfo(EntityPlayer player, boolean reverse) {
         ReplaySceneViewport viewport = flashback1710$sceneViewport;
         if (viewport == null) {
@@ -166,15 +180,20 @@ public abstract class MixinEntityRenderer {
         }
     }
 
-    @ModifyArg(method = { "setupCameraTransform", "renderHand" }, at = @At(value = "INVOKE",
-        target = "Lorg/lwjgl/util/glu/Project;gluPerspective(FFFF)V", remap = false), index = 1)
+    @ModifyArg(
+        method = { "setupCameraTransform", "renderHand" },
+        at = @At(value = "INVOKE", target = "Lorg/lwjgl/util/glu/Project;gluPerspective(FFFF)V", remap = false),
+        index = 1)
     private float flashback1710$applySceneAspectRatio(float aspectRatio) {
         ReplaySceneViewport viewport = flashback1710$sceneViewport;
         return viewport == null ? aspectRatio : viewport.getAspectRatio();
     }
 
-    @Redirect(method = "setupOverlayRendering", at = @At(value = "NEW",
-        target = "(Lnet/minecraft/client/Minecraft;II)Lnet/minecraft/client/gui/ScaledResolution;"))
+    @Redirect(
+        method = "setupOverlayRendering",
+        at = @At(
+            value = "NEW",
+            target = "(Lnet/minecraft/client/Minecraft;II)Lnet/minecraft/client/gui/ScaledResolution;"))
     private ScaledResolution flashback1710$useSceneHudProjection(Minecraft minecraft, int width, int height) {
         return ReplayUiScreen.hudResolution(minecraft, width, height);
     }

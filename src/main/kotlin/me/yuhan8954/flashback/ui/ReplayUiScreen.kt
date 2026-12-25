@@ -15,8 +15,7 @@ class ReplayUiScreen(
 ) {
     private var sceneHudResolution: ScaledResolution? = null
 
-    fun sceneViewport(displayWidth: Int, displayHeight: Int, scale: Int): ReplaySceneViewport =
-        editor.sceneViewport(displayWidth, displayHeight, scale)
+    fun sceneViewport(displayWidth: Int, displayHeight: Int, scale: Int): ReplaySceneViewport = editor.sceneViewport(displayWidth, displayHeight, scale)
 
     fun drawSceneHud(partialTicks: Float, viewport: ReplaySceneViewport) {
         val resolution = ScaledResolution(mc, viewport.width, viewport.height)
@@ -141,8 +140,7 @@ class ReplayUiScreen(
 
     companion object {
         @JvmStatic
-        fun hudResolution(minecraft: Minecraft, width: Int, height: Int): ScaledResolution =
-            (minecraft.currentScreen as? ReplayUiScreen)?.sceneHudResolution ?: ScaledResolution(minecraft, width, height)
+        fun hudResolution(minecraft: Minecraft, width: Int, height: Int): ScaledResolution = (minecraft.currentScreen as? ReplayUiScreen)?.sceneHudResolution ?: ScaledResolution(minecraft, width, height)
 
         private const val CAMERA_LOOK_BUTTON = 1
     }

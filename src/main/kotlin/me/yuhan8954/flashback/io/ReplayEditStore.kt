@@ -44,6 +44,8 @@ object ReplayEditStore {
 
     fun save(replayFile: File, editor: ReplayEditorState) {
         val edits = editFile(replayFile)
+        // Finish writing beside the existing edit file before replacing it so a serialization failure leaves it intact.
+        // 직렬화 도중 실패해도 기존 편집본이 남도록 같은 디렉터리에서 완성한 뒤 교체한다.
         val temporary = File(edits.parentFile, edits.name + ".tmp")
         DataOutputStream(temporary.outputStream().buffered()).use { output ->
             output.writeInt(VERSION)
@@ -115,6 +117,8 @@ object ReplayEditStore {
             require(length in 0..MAX_TRACK_BYTES) { "Invalid editor track length" }
             val bytes = ByteArray(length)
             input.readFully(bytes)
+            // Reading the full payload keeps the next track aligned even when this track ID is unknown.
+            // 길이만큼 이미 소비했으므로 모르는 트랙이어도 다음 트랙 경계는 정확하다.
             val track = editor.project.track(id)
             if (track != null) {
                 DataInputStream(ByteArrayInputStream(bytes)).use { trackInput ->

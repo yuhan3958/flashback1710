@@ -86,6 +86,8 @@ class ReplayWorld(
         replayTimeNanos = currentReplayTimeNanos
         applyReplayTime()
 
+        // Count tick boundaries from cumulative time. Rounding each slow tick separately could stall playback.
+        // 틱마다 경과 시간을 반올림하면 저속 재생에서 시간이 멈춘다. 누적 시각으로 경계를 센다.
         val targetSimulationTicks =
             currentReplayTimeNanos /
                 ReplayClock.MINECRAFT_TICK_NANOS
@@ -102,6 +104,8 @@ class ReplayWorld(
     }
 
     fun seekReplayTime(currentReplayTimeNanos: Long) {
+        // Move the simulation baseline too, so the next client tick skips the interval we already restored.
+        // 이미 복원된 구간을 다음 클라이언트 틱에서 다시 시뮬레이션하지 않도록 기준점도 옮긴다.
         replayTimeNanos = currentReplayTimeNanos
         completedSimulationTicks = currentReplayTimeNanos / ReplayClock.MINECRAFT_TICK_NANOS
         simulationTicks = 0
@@ -584,6 +588,8 @@ class ReplayWorld(
                 timeBaseWorldTime
             }
 
+        // Override only the displayed time of day. Preserve total time and the server clock baseline.
+        // 편집 트랙은 그날의 표시 시각만 덮는다. 누적 시간과 서버 시간 보정 기준은 유지한다.
         val displayedWorldTime = visualTimeOfDay?.let { ticks ->
             Math.floorDiv(worldTime, TimeOfDayTrackType.DAY_TICKS.toLong()) * TimeOfDayTrackType.DAY_TICKS + ticks
         } ?: worldTime

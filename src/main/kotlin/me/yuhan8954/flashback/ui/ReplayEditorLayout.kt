@@ -19,18 +19,15 @@ internal class ReplayEditorLayout {
         return (requested ?: initialHeight).coerceIn(0, workspaceHeight)
     }
 
-    fun trackWidth(screenWidth: Int, requested: Int? = preferredTrackWidth): Int {
-        return (requested ?: TRACK_LIST_CONTENT_WIDTH).coerceIn(0, availableTrackWidth(screenWidth))
-    }
+    fun trackWidth(screenWidth: Int, requested: Int? = preferredTrackWidth): Int = (requested ?: TRACK_LIST_CONTENT_WIDTH).coerceIn(0, availableTrackWidth(screenWidth))
 
     fun graphWidth(contentWidth: Int, trackWidth: Int): Int = availableTrackWidth(contentWidth) - trackWidth
 
-    fun timelineContentWidth(viewportWidth: Int, viewportHeight: Int): Int =
-        if (timelineContentHeight(viewportWidth, viewportHeight) > viewportHeight) {
-            (viewportWidth - ReplayOverflowPane.SCROLLBAR_SIZE).coerceAtLeast(0)
-        } else {
-            viewportWidth
-        }
+    fun timelineContentWidth(viewportWidth: Int, viewportHeight: Int): Int = if (timelineContentHeight(viewportWidth, viewportHeight) > viewportHeight) {
+        (viewportWidth - ReplayOverflowPane.SCROLLBAR_SIZE).coerceAtLeast(0)
+    } else {
+        viewportWidth
+    }
 
     fun timelineContentHeight(contentWidth: Int, viewportHeight: Int): Int {
         val trackWidth = trackWidth(contentWidth)

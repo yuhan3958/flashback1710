@@ -168,6 +168,28 @@ class ReplayCheckpointResolverTest {
         )
     }
 
+    @Test
+    fun segmentIndexAppliesDeltasAndRestartsBootstrapAtFullAnchors() {
+        val first = snapshot(0L)
+        val full = snapshot(20L)
+        val checkpoints = listOf(
+            ReplayCheckpoint.Delta(30L, 3, SnapshotDelta.create(full, snapshot(30L))),
+            ReplayCheckpoint.Full(20L, 2, full),
+            ReplayCheckpoint.Delta(10L, 1, SnapshotDelta.create(first, snapshot(10L))),
+        )
+        val packets = List(4) { RecordedPacket(it * 10L, "test", byteArrayOf()) }
+        val index = ReplaySegmentIndex(first, checkpoints, packets, 40L)
+
+        assertEquals(4, index.size)
+        assertEquals(first, index.find(9L).snapshot)
+        assertEquals(10L, index.find(19L).snapshot.worldTime)
+        assertEquals(ReplayBootstrapBundle(0, 1), index.find(10L).bootstrap)
+        assertEquals(ReplayBootstrapBundle(2, 2), index.find(20L).bootstrap)
+        assertEquals(ReplayBootstrapBundle(2, 3), index.find(30L).bootstrap)
+        assertEquals(30L, index.find(40L).snapshot.worldTime)
+        assertEquals(3, index.find(40L).packetIndex)
+    }
+
     private fun snapshot(
         worldTime: Long,
     ): ReplaySnapshot = ReplaySnapshot(

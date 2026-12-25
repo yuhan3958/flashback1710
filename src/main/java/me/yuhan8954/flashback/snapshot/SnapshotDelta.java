@@ -12,6 +12,7 @@ public final class SnapshotDelta {
     private SnapshotDelta() {}
 
     public static ReplaySnapshotDelta create(ReplaySnapshot previous, ReplaySnapshot current) {
+        // Coordinates and entity IDs can be reused in a different world. Replace all entries across that boundary.
         boolean dimensionChanged = previous.getDimensionId() != current.getDimensionId()
             || previous.getSeed() != current.getSeed();
 

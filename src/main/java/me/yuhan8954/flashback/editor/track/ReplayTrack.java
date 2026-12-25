@@ -88,6 +88,7 @@ public final class ReplayTrack<T> {
             return null;
         }
         int index = findIndex(timestampNanos);
+        // For a missing key, findIndex returns -(insertion point + 1). Evaluate from the key to its left.
         int beforeIndex = index >= 0 ? index : Math.max(0, -index - 2);
         return type.evaluate(entries, beforeIndex, timestampNanos);
     }

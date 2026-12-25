@@ -34,3 +34,9 @@ dependencies {
     )
     testImplementation(kotlin("test"))
 }
+
+tasks.test {
+    // The plain JVM loads ModularUI's optional interfaces without Forge's class transformers.
+    // Reuse the APIs selected by ModularUI and GTNHLib without adding them to the mod runtime.
+    classpath += sourceSets.main.get().compileClasspath
+}

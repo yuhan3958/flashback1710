@@ -19,7 +19,7 @@ class CommandFlashback : CommandBase() {
         get() = Minecraft.getMinecraft()
 
     private val replayDirectory: File
-        get() = File(mc.mcDataDir, "replays")
+        get() = ReplayLibraryController.replayDirectory
 
     override fun getCommandName(): String = "flashback"
 

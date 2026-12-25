@@ -129,11 +129,7 @@ public final class ReplayClock {
     }
 
     public void stop() {
-        currentTimeNanos = 0L;
-        speedMultiplier = DEFAULT_SPEED;
-        speedAutomation = time -> DEFAULT_SPEED;
-        paused = true;
-        lastUpdateNanos = timeSource.getAsLong();
+        reset();
     }
 
     public static boolean isSupportedSpeed(double speed) {

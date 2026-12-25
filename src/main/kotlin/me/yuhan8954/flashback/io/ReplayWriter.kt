@@ -20,256 +20,75 @@ class ReplayWriter(
 ) : Closeable {
 
     private val output: DataOutputStream
-
     private var closed = false
 
     init {
         file.parentFile?.mkdirs()
-
-        output =
-            DataOutputStream(
-                BufferedOutputStream(
-                    FileOutputStream(file),
-                ),
-            )
-
+        output = DataOutputStream(BufferedOutputStream(FileOutputStream(file)))
         output.writeInt(MAGIC)
         output.writeInt(FORMAT_VERSION)
-
-        writeMetadata(
-            metadata,
-        )
-
-        SnapshotWriter.write(
-            output,
-            snapshot,
-        )
+        output.writeLong(metadata.createdAtEpochMillis)
+        writeString(output, metadata.minecraftVersion)
+        writeString(output, metadata.flashbackVersion)
+        writeNullableString(output, metadata.gtnhVersion)
+        writeNullableString(output, metadata.modFingerprint)
+        SnapshotWriter.write(output, snapshot)
     }
 
     @Synchronized
     fun write(packet: RecordedPacket) {
-        ensureOpen()
-
-        writeRecord(
-            RECORD_PACKET,
-        ) { record ->
-            writePacket(
-                record,
-                packet,
-            )
+        writeRecord(RECORD_PACKET) { record ->
+            require(packet.packetClass.isNotEmpty()) { "Empty packet class" }
+            require(packet.payload.size <= MAX_PACKET_BYTES) { "Packet payload is too large: ${packet.payload.size}" }
+            record.writeLong(packet.timestampNanos)
+            record.writeByte(packet.flow.ordinal)
+            writeString(record, packet.packetClass)
+            writeNullableString(record, packet.channel)
+            record.writeInt(packet.payload.size)
+            record.write(packet.payload)
         }
     }
 
     @Synchronized
-    fun writeFullCheckpoint(
-        timestampNanos: Long,
-        packetIndex: Int,
-        snapshot: ReplaySnapshot,
-    ) {
-        ensureOpen()
-
-        writeRecord(
-            RECORD_FULL_CHECKPOINT,
-        ) { record ->
-            record.writeLong(
-                timestampNanos,
-            )
-            record.writeInt(
-                packetIndex,
-            )
-            SnapshotWriter.write(
-                record,
-                snapshot,
-            )
+    fun writeFullCheckpoint(timestampNanos: Long, packetIndex: Int, snapshot: ReplaySnapshot) {
+        writeRecord(RECORD_FULL_CHECKPOINT) { record ->
+            record.writeLong(timestampNanos)
+            record.writeInt(packetIndex)
+            SnapshotWriter.write(record, snapshot)
         }
     }
 
     @Synchronized
-    fun writeDeltaCheckpoint(
-        timestampNanos: Long,
-        packetIndex: Int,
-        delta: ReplaySnapshotDelta,
-    ) {
-        ensureOpen()
-
-        writeRecord(
-            RECORD_DELTA_CHECKPOINT,
-        ) { record ->
-            record.writeLong(
-                timestampNanos,
-            )
-            record.writeInt(
-                packetIndex,
-            )
-            SnapshotDeltaWriter.write(
-                record,
-                delta,
-            )
+    fun writeDeltaCheckpoint(timestampNanos: Long, packetIndex: Int, delta: ReplaySnapshotDelta) {
+        writeRecord(RECORD_DELTA_CHECKPOINT) { record ->
+            record.writeLong(timestampNanos)
+            record.writeInt(packetIndex)
+            SnapshotDeltaWriter.write(record, delta)
         }
     }
 
-    private fun writeRecord(
-        type: Int,
-        writer: (DataOutputStream) -> Unit = {},
-    ) {
-        val payload =
-            ByteArrayOutputStream()
-                .use { bytes ->
-                    DataOutputStream(
-                        bytes,
-                    ).use {
-                        writer(
-                            it,
-                        )
-                        it.flush()
-                    }
-                    bytes.toByteArray()
-                }
+    private fun writeRecord(type: Int, writer: (DataOutputStream) -> Unit = {}) {
+        check(!closed) { "ReplayWriter is already closed" }
+        // Buffer one record at a time because the length and CRC precede its payload.
+        // 길이와 CRC가 본문보다 앞에 오므로 한 레코드만 메모리에서 완성한 뒤 쓴다.
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use(writer)
+        val payload = bytes.toByteArray()
+        require(payload.size <= MAX_RECORD_BYTES) { "Replay record is too large: ${payload.size}" }
 
-        require(
-            payload.size <= MAX_RECORD_BYTES,
-        ) {
-            "Replay record is too large: ${payload.size}"
-        }
-
-        val crc =
-            CRC32().apply {
-                update(
-                    type,
-                )
-                update(
-                    payload,
-                )
-            }.value.toInt()
-
-        output.writeByte(
-            type,
-        )
-        output.writeInt(
-            payload.size,
-        )
-        output.writeInt(
-            crc,
-        )
-        output.write(
-            payload,
-        )
+        output.writeByte(type)
+        output.writeInt(payload.size)
+        output.writeInt(recordCrc(type, payload))
+        output.write(payload)
     }
 
-    private fun writePacket(
-        record: DataOutputStream,
-        packet: RecordedPacket,
-    ) {
-        val classBytes =
-            packet.packetClass.toByteArray(
-                Charsets.UTF_8,
-            )
-
-        require(
-            classBytes.size in 1..MAX_TEXT_BYTES,
-        ) {
-            "Invalid packet class length: ${classBytes.size}"
-        }
-
-        record.writeLong(
-            packet.timestampNanos,
-        )
-        record.writeByte(
-            packet.flow.ordinal,
-        )
-        record.writeInt(
-            classBytes.size,
-        )
-        record.write(
-            classBytes,
-        )
-
-        val channel =
-            packet.channel
-
-        if (channel == null) {
-            record.writeInt(
-                -1,
-            )
-        } else {
-            val channelBytes =
-                channel.toByteArray(
-                    Charsets.UTF_8,
-                )
-
-            require(
-                channelBytes.size <= MAX_TEXT_BYTES,
-            ) {
-                "Invalid packet channel length: ${channelBytes.size}"
-            }
-
-            record.writeInt(
-                channelBytes.size,
-            )
-            record.write(
-                channelBytes,
-            )
-        }
-
-        require(
-            packet.payload.size <= MAX_PACKET_BYTES,
-        ) {
-            "Packet payload is too large: ${packet.payload.size}"
-        }
-
-        record.writeInt(
-            packet.payload.size,
-        )
-        record.write(
-            packet.payload,
-        )
-    }
-
-    private fun writeMetadata(
-        metadata: ReplayMetadata,
-    ) {
-        output.writeLong(
-            metadata.createdAtEpochMillis,
-        )
-        writeString(
-            output,
-            metadata.minecraftVersion,
-        )
-        writeString(
-            output,
-            metadata.flashbackVersion,
-        )
-        writeNullableString(
-            output,
-            metadata.gtnhVersion,
-        )
-        writeNullableString(
-            output,
-            metadata.modFingerprint,
-        )
-    }
-
+    @Synchronized
     override fun close() {
-        synchronized(this) {
-            if (closed) {
-                return
-            }
-
-            writeRecord(
-                RECORD_CLEAN_CLOSE,
-            )
-            output.flush()
-            output.close()
-            closed = true
-        }
-    }
-
-    private fun ensureOpen() {
-        check(
-            !closed,
-        ) {
-            "ReplayWriter is already closed"
-        }
+        if (closed) return
+        writeRecord(RECORD_CLEAN_CLOSE)
+        output.flush()
+        output.close()
+        closed = true
     }
 
     companion object {
@@ -288,43 +107,20 @@ class ReplayWriter(
         const val MAX_PACKET_BYTES = 64 * 1024 * 1024
         const val MAX_TEXT_BYTES = 4096
 
-        internal fun writeString(
-            output: DataOutputStream,
-            value: String,
-        ) {
-            val bytes =
-                value.toByteArray(
-                    Charsets.UTF_8,
-                )
+        internal fun recordCrc(type: Int, payload: ByteArray): Int = CRC32().apply {
+            update(type)
+            update(payload)
+        }.value.toInt()
 
-            require(
-                bytes.size <= MAX_TEXT_BYTES,
-            ) {
-                "Replay text field is too large: ${bytes.size}"
-            }
-
-            output.writeInt(
-                bytes.size,
-            )
-            output.write(
-                bytes,
-            )
+        internal fun writeString(output: DataOutputStream, value: String) {
+            val bytes = value.toByteArray(Charsets.UTF_8)
+            require(bytes.size <= MAX_TEXT_BYTES) { "Replay text field is too large: ${bytes.size}" }
+            output.writeInt(bytes.size)
+            output.write(bytes)
         }
 
-        internal fun writeNullableString(
-            output: DataOutputStream,
-            value: String?,
-        ) {
-            if (value == null) {
-                output.writeInt(
-                    -1,
-                )
-            } else {
-                writeString(
-                    output,
-                    value,
-                )
-            }
+        internal fun writeNullableString(output: DataOutputStream, value: String?) {
+            if (value == null) output.writeInt(-1) else writeString(output, value)
         }
     }
 }

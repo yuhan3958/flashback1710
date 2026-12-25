@@ -6,6 +6,23 @@ import kotlin.test.assertTrue
 
 class ReplayTimelineViewportTest {
     @Test
+    fun followsInBothDirectionsAndStopsAtTheReplayEdges() {
+        val viewport = ReplayTimelineViewport()
+        viewport.fit(100_000_000_000L, 1000)
+        viewport.zoom(500, 2.0)
+        viewport.followPlayhead(50_000_000_000L)
+        assertEquals(500, viewport.timeToX(50_000_000_000L))
+        viewport.followPlayhead(74_000_000_000L)
+        assertEquals(820, viewport.timeToX(74_000_000_000L))
+        viewport.followPlayhead(34_000_000_000L)
+        assertEquals(180, viewport.timeToX(34_000_000_000L))
+        viewport.followPlayhead(0L)
+        assertEquals(0, viewport.timeToX(0L))
+        viewport.followPlayhead(100_000_000_000L)
+        assertEquals(1000, viewport.timeToX(100_000_000_000L))
+    }
+
+    @Test
     fun resizingKeepsZoomAndStartWhenTheVisibleRangeStillFits() {
         val viewport = ReplayTimelineViewport()
         viewport.fit(100_000_000_000L, 1000)

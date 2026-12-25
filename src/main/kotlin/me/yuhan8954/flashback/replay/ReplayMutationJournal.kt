@@ -8,6 +8,11 @@ import net.minecraft.entity.Entity
 import net.minecraft.nbt.NBTTagCompound
 import net.minecraft.tileentity.TileEntity
 
+/**
+ * Collects packet changes and world and Mixin callbacks for the lifetime of one [ReplayWorld].
+ *
+ * 패킷 전후의 상태와 월드·Mixin에서 감지한 변경을 모은다. 수명은 ReplayWorld 하나와 같다.
+ */
 class ReplayMutationJournal {
 
     private val timeline =
@@ -241,24 +246,14 @@ class ReplayMutationJournal {
                 targetTimeNanos,
             )
 
+        // Undo triggers the same hooks. Suspend recording while undoing, then refresh the comparison baseline.
+        // undo도 같은 월드 변경 훅을 통과한다. 되돌리는 동안 기록을 막고 비교 기준을 다시 잡는다.
         withoutRecording {
-            mutationsToUndo.forEach {
-                it.undo(
-                    session,
-                )
-            }
+            mutationsToUndo.forEach { it.undo(session) }
         }
-
-        timestampNanos =
-            targetTimeNanos
-
-        snapshotTileEntities(
-            session.world,
-        )
-
-        snapshotEntities(
-            session.world,
-        )
+        timestampNanos = targetTimeNanos
+        snapshotTileEntities(session.world)
+        snapshotEntities(session.world)
     }
 
     fun recordPacketState(

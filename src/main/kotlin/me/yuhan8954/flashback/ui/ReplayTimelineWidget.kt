@@ -97,17 +97,8 @@ class ReplayTimelineWidget(private val hasPanelOverflow: () -> Boolean = { false
 
     private val viewport = ReplayTimelineViewport()
 
-    private var visibleStartNanos: Double
-        get() = viewport.visibleStartNanos
-        set(value) {
-            viewport.visibleStartNanos = value
-        }
-
-    private var nanosPerPixel: Double
-        get() = viewport.nanosPerPixel
-        set(value) {
-            viewport.nanosPerPixel = value
-        }
+    private val visibleStartNanos get() = viewport.visibleStartNanos
+    private val nanosPerPixel get() = viewport.nanosPerPixel
 
     private var lastDurationNanos =
         -1L
@@ -137,13 +128,8 @@ class ReplayTimelineWidget(private val hasPanelOverflow: () -> Boolean = { false
             width,
         )
 
-        if (
-            !ReplayPlayer.paused &&
-            !interaction.panning
-        ) {
-            followPlayhead(
-                width,
-            )
+        if (!ReplayPlayer.paused && !interaction.panning) {
+            viewport.followPlayhead(ReplayPlayer.currentTimeNanos)
         }
 
         background.draw(
@@ -262,6 +248,8 @@ class ReplayTimelineWidget(private val hasPanelOverflow: () -> Boolean = { false
         mouseButton: Int,
     ): Interactable.Result = when (mouseButton) {
         0 -> {
+            // The initial press determines whether to move a key or seek, even if the drag crosses other keys.
+            // 드래그 중 포인터가 다른 키를 지나도 처음 누른 위치가 이동과 탐색을 결정한다.
             val keyframeHit = selectKeyframeAtMouse()
             interaction.pressKeyframe(keyframeHit)
             if (!keyframeHit) {
@@ -646,113 +634,28 @@ class ReplayTimelineWidget(private val hasPanelOverflow: () -> Boolean = { false
     }
 
     private fun seekToMouse() {
-        val width =
-            area.width
-
-        if (width <= 0) {
-            return
-        }
-
-        ensureViewport(
-            width,
-        )
-
+        if (area.width <= 0) return
+        ensureViewport(area.width)
         ReplayPlayer.seek(mouseTime())
     }
 
     private fun mouseTime(): Long = viewport.xToTime(context.mouseX.coerceIn(0, area.width))
 
-    private fun ensureViewport(
-        width: Int,
-    ) {
-        val duration =
-            ReplayPlayer.totalDurationNanos
-
-        if (
-            duration <= 0L ||
-            width <= 0
-        ) {
+    private fun ensureViewport(width: Int) {
+        val duration = ReplayPlayer.totalDurationNanos
+        // Fit a new duration, but preserve the user's zoom when only the panel size changes.
+        // 길이가 바뀌면 전체 길이를 보여 주고, 패널 크기만 바뀌면 사용자가 확대해 둔 구간을 유지한다.
+        if (duration <= 0L || width <= 0 || nanosPerPixel <= 0.0 || lastDurationNanos != duration) {
             viewport.fit(duration, width)
-
-            lastDurationNanos =
-                duration
-
-            lastWidth = width
-
-            return
-        }
-
-        if (nanosPerPixel <= 0.0 || lastDurationNanos != duration) {
-            viewport.fit(duration, width)
-            lastDurationNanos = duration
         } else if (lastWidth != width) {
             viewport.resize(width)
         }
+        lastDurationNanos = duration
         lastWidth = width
-
-        clampViewport(
-            width,
-        )
-    }
-
-    private fun followPlayhead(
-        width: Int,
-    ) {
-        val current =
-            ReplayPlayer.currentTimeNanos
-                .toDouble()
-
-        val visibleDuration =
-            width *
-                nanosPerPixel
-
-        val margin =
-            visibleDuration *
-                FOLLOW_MARGIN
-
-        val visibleEnd =
-            visibleStartNanos +
-                visibleDuration
-
-        if (
-            current >
-            visibleEnd -
-            margin
-        ) {
-            visibleStartNanos =
-                current -
-                visibleDuration *
-                FOLLOW_POSITION
-        } else if (
-            current <
-            visibleStartNanos +
-            margin
-        ) {
-            visibleStartNanos =
-                current -
-                visibleDuration *
-                (
-                    1.0 -
-                        FOLLOW_POSITION
-                    )
-        }
-
-        clampViewport(
-            width,
-        )
-    }
-
-    private fun clampViewport(
-        width: Int,
-    ) {
         viewport.clamp()
     }
 
-    private fun visibleEndNanos(
-        width: Int,
-    ): Double = visibleStartNanos +
-        width *
-        nanosPerPixel
+    private fun visibleEndNanos(width: Int): Double = visibleStartNanos + width * nanosPerPixel
 
     private fun timeToX(timeNanos: Double): Int = viewport.timeToX(timeNanos.toLong())
 
@@ -760,7 +663,6 @@ class ReplayTimelineWidget(private val hasPanelOverflow: () -> Boolean = { false
 
         private const val RULER_HEIGHT = ReplayEditorMetrics.TIMELINE_RULER_HEIGHT
         private const val ROW_HEIGHT = ReplayEditorMetrics.TRACK_ROW_HEIGHT
-
 
         private const val KEYFRAME_HIT_RADIUS = 5
 
@@ -778,11 +680,5 @@ class ReplayTimelineWidget(private val hasPanelOverflow: () -> Boolean = { false
 
         private const val WHEEL_PAN_FRACTION =
             0.12
-
-        private const val FOLLOW_MARGIN =
-            0.08
-
-        private const val FOLLOW_POSITION =
-            0.82
     }
 }

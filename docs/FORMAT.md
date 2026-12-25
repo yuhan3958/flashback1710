@@ -156,6 +156,8 @@ byte[payloadLength] payload
 
 Packet payloads are separately bounded by `ReplayWriter.MAX_PACKET_BYTES`.
 
+The flow byte is the `PacketFlow` ordinal. Keep `CLIENTBOUND = 0` and `SERVERBOUND = 1` stable. For FML proxy packets, the channel is stored separately from the unread bytes of the packet buffer.
+
 ### Full Checkpoint Record
 
 Payload:
@@ -168,6 +170,8 @@ snapshot
 
 The snapshot uses the same snapshot encoding as the initial snapshot.
 
+For both checkpoint types, `packetIndex` counts the packets already written. It is the zero-based index of the next packet to process after restoring that checkpoint. Checkpoint records themselves do not advance this index.
+
 ### Delta Checkpoint Record
 
 Payload:
@@ -178,7 +182,7 @@ int32 packetIndex
 snapshotDelta
 ```
 
-The delta uses `SnapshotDeltaWriter`.
+The delta uses `SnapshotDeltaWriter`. Apply it to the immediately preceding resolved snapshot, including any earlier deltas since the last full checkpoint. The initial snapshot supplies the first baseline.
 
 ### Clean Close Record
 
@@ -217,7 +221,7 @@ Legacy formats do not contain the v8 clean-close marker.
 
 ### TRUNCATED
 
-The initial snapshot was valid and one or more complete framed records were read, but EOF occurred:
+The initial snapshot was valid, but EOF occurred before a clean close, possibly even before the first complete frame:
 
 - before the next record type,
 - inside the frame header,
@@ -316,6 +320,29 @@ EOF
 ```
 
 It predates checkpoint records.
+
+## Editor sidecar
+
+For `demo.fbr`, [ReplayEditStore](../src/main/kotlin/me/yuhan8954/flashback/io/ReplayEditStore.kt) reads and writes `demo.fbr.fbe`. Its version is independent of the replay format. Editor strings use Java `writeUTF` / `readUTF` (modified UTF-8 with a two-byte length). The replay's four-byte text lengths do not apply here.
+
+```text
+int32 editVersion = 2
+int32 trackCount
+repeat trackCount
+  UTF trackId
+  int32 trackByteLength
+  byte[trackByteLength] trackData
+int64 inPointNanos
+int64 outPointNanos
+int32 markerCount
+repeat markerCount
+  int64 timestampNanos
+  UTF label
+```
+
+[ReplayTrack](../src/main/java/me/yuhan8954/flashback/editor/track/ReplayTrack.java) writes the keyframe count as an int32, then an int64 timestamp, UTF interpolation ID and a [type-specific value](../src/main/kotlin/me/yuhan8954/flashback/editor/track/type) per keyframe. A reader can skip an unknown track by its byte length. Duplicate track IDs are invalid. An unset range endpoint is written as `-1`.
+
+In v1 the track section is a single int32 camera key count followed by timestamp (int64), X/Y/Z (three doubles) and yaw/pitch (two floats) per key. The range and markers follow as in v2.
 
 ## Evolution Rules
 
