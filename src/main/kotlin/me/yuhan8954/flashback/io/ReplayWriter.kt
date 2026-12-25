@@ -3,20 +3,20 @@ package me.yuhan8954.flashback.io
 import me.yuhan8954.flashback.replay.RecordedPacket
 import me.yuhan8954.flashback.snapshot.ReplaySnapshot
 import me.yuhan8954.flashback.snapshot.ReplaySnapshotDelta
+import me.yuhan8954.flashback.snapshot.SnapshotDelta
 import me.yuhan8954.flashback.snapshot.SnapshotDeltaWriter
 import me.yuhan8954.flashback.snapshot.SnapshotWriter
-import me.yuhan8954.flashback.snapshot.SnapshotDelta
 import me.yuhan8954.flashback.snapshot.detached
 import me.yuhan8954.flashback.snapshot.estimatedBytes
-import java.io.IOException
-import java.io.RandomAccessFile
-import java.util.ArrayDeque
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.util.ArrayDeque
 import java.util.zip.CRC32
 
 class ReplayWriter private constructor(
@@ -50,6 +50,7 @@ class ReplayWriter private constructor(
         private set
 
     // Owned exclusively by the worker.
+    private val frame = Frame()
     private lateinit var output: DataOutputStream
     private lateinit var baseline: ReplaySnapshot
     private val worker = Thread(::runWriter, "Flashback replay writer").apply { isDaemon = true }
@@ -245,18 +246,36 @@ class ReplayWriter private constructor(
         }
     }
 
-    private fun writeRecord(type: Int, writer: (DataOutputStream) -> Unit = {}) {
-        // Buffer one record at a time because the length and CRC precede its payload.
-        // 길이와 CRC가 본문보다 앞에 오므로 한 레코드만 메모리에서 완성한 뒤 쓴다.
-        val bytes = ByteArrayOutputStream()
-        DataOutputStream(bytes).use(writer)
-        val payload = bytes.toByteArray()
-        require(payload.size <= MAX_RECORD_BYTES) { "Replay record is too large: ${payload.size}" }
+    private class Frame : ByteArrayOutputStream(4096) {
+        val data = DataOutputStream(this)
+        private val crc = CRC32()
 
-        output.writeByte(type)
-        output.writeInt(payload.size)
-        output.writeInt(recordCrc(type, payload))
-        output.write(payload)
+        override fun write(bytes: ByteArray, off: Int, len: Int) {
+            require(len <= MAX_RECORD_BYTES - count) { "Oversized replay frame" }
+            super.write(bytes, off, len)
+        }
+
+        override fun write(value: Int) {
+            require(count < MAX_RECORD_BYTES) { "Oversized replay frame" }
+            super.write(value)
+        }
+
+        fun emit(output: DataOutputStream, type: Int) {
+            crc.reset()
+            crc.update(type)
+            crc.update(buf, 0, count)
+            output.writeByte(type)
+            output.writeInt(count)
+            output.writeInt(crc.value.toInt())
+            writeTo(output)
+            reset()
+            if (buf.size > 1024 * 1024) buf = ByteArray(4096)
+        }
+    }
+
+    private fun writeRecord(type: Int, writer: (DataOutputStream) -> Unit = {}) {
+        writer(frame.data)
+        frame.emit(output, type)
     }
 
     companion object {
