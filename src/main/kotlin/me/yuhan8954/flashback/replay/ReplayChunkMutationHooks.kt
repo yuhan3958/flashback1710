@@ -3,7 +3,6 @@ package me.yuhan8954.flashback.replay
 import me.yuhan8954.flashback.snapshot.ReplayChunkSnapshot
 import me.yuhan8954.flashback.snapshot.ReplayTileEntitySnapshot
 import me.yuhan8954.flashback.snapshot.SnapshotCapture
-import net.minecraft.tileentity.TileEntity
 import net.minecraft.world.chunk.Chunk
 import java.util.ArrayDeque
 
@@ -124,11 +123,7 @@ object ReplayChunkMutationHooks {
                         chunk,
                     ),
                     tileEntities =
-                    captureChunkTileEntities(
-                        world,
-                        chunk.xPosition,
-                        chunk.zPosition,
-                    ),
+                    SnapshotCapture.captureTiles(chunk),
                 ),
             )
     }
@@ -154,22 +149,6 @@ object ReplayChunkMutationHooks {
                 ),
             )
     }
-
-    private fun captureChunkTileEntities(
-        world: ReplayWorld,
-        chunkX: Int,
-        chunkZ: Int,
-    ): List<ReplayTileEntitySnapshot> = world.loadedTileEntityList
-        .filterIsInstance<TileEntity>()
-        .asSequence()
-        .filter {
-            it.xCoord shr 4 ==
-                chunkX &&
-                it.zCoord shr 4 ==
-                chunkZ
-        }.mapNotNull(
-            SnapshotCapture::captureTileEntity,
-        ).toList()
 
     private data class ReplayBlockCapture(
         val world: ReplayWorld,

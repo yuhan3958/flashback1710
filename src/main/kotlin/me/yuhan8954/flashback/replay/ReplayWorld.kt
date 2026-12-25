@@ -1,7 +1,6 @@
 package me.yuhan8954.flashback.replay
 
 import me.yuhan8954.flashback.editor.track.type.TimeOfDayTrackType
-import me.yuhan8954.flashback.snapshot.ReplayTileEntitySnapshot
 import me.yuhan8954.flashback.snapshot.SnapshotCapture
 import net.minecraft.block.Block
 import net.minecraft.client.multiplayer.WorldClient
@@ -10,6 +9,7 @@ import net.minecraft.profiler.Profiler
 import net.minecraft.tileentity.TileEntity
 import net.minecraft.world.EnumDifficulty
 import net.minecraft.world.WorldSettings
+import net.minecraft.world.chunk.EmptyChunk
 
 class ReplayWorld(
     handler: ReplayNetHandler,
@@ -34,7 +34,7 @@ class ReplayWorld(
     var timeBase = ReplayTimeBase(0L, 0L, 0L)
         private set
 
-    val logicalWorldTime: Long get() = timeBase.dayAt(replayTimeNanos)
+    val logicalWorldTime: Long get() = if (visualTimeOfDay == null) worldTime else timeBase.dayAt(replayTimeNanos)
 
     private var visualTimeOfDay: Int? = null
 
@@ -135,92 +135,23 @@ class ReplayWorld(
         chunkZ: Int,
         loadChunk: Boolean,
     ) {
-        val wasLoaded =
-            chunkProvider.provideChunk(chunkX, chunkZ) !is net.minecraft.world.chunk.EmptyChunk
-
-        val unloadedChunk =
-            if (
-                mutationJournal.recording &&
-                wasLoaded &&
-                !loadChunk
-            ) {
-                SnapshotCapture.captureChunk(
-                    getChunkFromChunkCoords(
-                        chunkX,
-                        chunkZ,
-                    ),
-                )
-            } else {
-                null
-            }
-
-        val unloadedTileEntities =
-            if (unloadedChunk != null) {
-                captureChunkTileEntities(
-                    chunkX,
-                    chunkZ,
-                )
-            } else {
-                emptyList()
-            }
-
-        if (
-            mutationJournal.recording &&
-            (
-                unloadedChunk != null ||
-                    loadChunk &&
-                    !wasLoaded
-                )
-        ) {
-            mutationJournal.withoutRecording {
-                super.doPreChunk(
-                    chunkX,
-                    chunkZ,
-                    loadChunk,
-                )
-            }
-        } else {
-            super.doPreChunk(
-                chunkX,
-                chunkZ,
-                loadChunk,
-            )
-        }
-
-        if (
-            !mutationJournal.recording
-        ) {
+        if (!mutationJournal.recording) {
+            super.doPreChunk(chunkX, chunkZ, loadChunk)
             return
         }
 
-        if (
-            loadChunk &&
-            !wasLoaded &&
-            chunkProvider.provideChunk(chunkX, chunkZ) !is net.minecraft.world.chunk.EmptyChunk
-        ) {
-            mutationJournal.record(
-                ReplayChunkLoadedMutation(
-                    chunkX,
-                    chunkZ,
-                ),
+        // loadChunk can replace an existing chunk even without an intervening unload.
+        val previous = chunkProvider.provideChunk(chunkX, chunkZ)
+        val undo = when {
+            previous !is EmptyChunk -> ReplayChunkUnloadedMutation(
+                SnapshotCapture.captureChunk(previous),
+                SnapshotCapture.captureTiles(previous),
             )
-
-            return
+            loadChunk -> ReplayChunkLoadedMutation(chunkX, chunkZ)
+            else -> null
         }
-
-        if (
-            !loadChunk &&
-            unloadedChunk != null
-        ) {
-            mutationJournal.record(
-                ReplayChunkUnloadedMutation(
-                    chunk =
-                    unloadedChunk,
-                    tileEntities =
-                    unloadedTileEntities,
-                ),
-            )
-        }
+        mutationJournal.withoutRecording { super.doPreChunk(chunkX, chunkZ, loadChunk) }
+        if (undo != null) mutationJournal.record(undo)
     }
 
     override fun setBlock(
@@ -545,23 +476,8 @@ class ReplayWorld(
         )
     }
 
-    private fun captureChunkTileEntities(
-        chunkX: Int,
-        chunkZ: Int,
-    ): List<ReplayTileEntitySnapshot> = loadedTileEntityList
-        .filterIsInstance<TileEntity>()
-        .asSequence()
-        .filter {
-            it.xCoord shr 4 ==
-                chunkX &&
-                it.zCoord shr 4 ==
-                chunkZ
-        }.mapNotNull(
-            SnapshotCapture::captureTileEntity,
-        ).toList()
-
     private fun applyReplayTime() {
-        val worldTime = logicalWorldTime
+        val worldTime = timeBase.dayAt(replayTimeNanos)
 
         // Override only the displayed time of day. Preserve total time and the server clock baseline.
         // 편집 트랙은 그날의 표시 시각만 덮는다. 누적 시간과 서버 시간 보정 기준은 유지한다.

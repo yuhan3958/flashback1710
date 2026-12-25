@@ -1,10 +1,11 @@
 package me.yuhan8954.flashback.snapshot
 
+import me.yuhan8954.flashback.mixin.AccessorChunkProviderClient
 import net.minecraft.block.Block
 import net.minecraft.client.Minecraft
-import net.minecraft.client.entity.EntityOtherPlayerMP
-import me.yuhan8954.flashback.mixin.AccessorChunkProviderClient
 import net.minecraft.client.entity.EntityClientPlayerMP
+import net.minecraft.client.entity.EntityOtherPlayerMP
+import net.minecraft.client.multiplayer.WorldClient
 import net.minecraft.entity.EntityList
 import net.minecraft.item.ItemStack
 import net.minecraft.nbt.NBTTagCompound
@@ -34,32 +35,9 @@ object SnapshotCapture {
                 "Cannot record without a client player"
             }
 
-        val chunks =
-            captureChunks(
-                minecraft,
-            )
-
-        val chunkPositions =
-            chunks.mapTo(
-                mutableSetOf(),
-            ) {
-                chunkKey(
-                    it.chunkX,
-                    it.chunkZ,
-                )
-            }
-
-        val tileEntities =
-            world.loadedTileEntityList
-                .asSequence()
-                .filter {
-                    chunkKey(
-                        it.xCoord shr 4,
-                        it.zCoord shr 4,
-                    ) in chunkPositions
-                }.mapNotNull(
-                    { tile -> captureTileEntity(tile).also { check(recorded == null || it != null) } },
-                ).toList()
+        val loaded = loadedChunks(world)
+        val chunks = loaded.map(::captureChunk)
+        val tileEntities = loaded.flatMap { captureTiles(it, strict = recorded != null) }
 
         val entities =
             world.loadedEntityList
@@ -165,12 +143,18 @@ object SnapshotCapture {
     }
 
     // Client chunkExists always returns true, including for the shared EmptyChunk.
-    private fun captureChunks(minecraft: Minecraft): List<ReplayChunkSnapshot> {
-        val provider = requireNotNull(minecraft.theWorld).chunkProvider as AccessorChunkProviderClient
-        return provider.replayChunks.filter { providerChunk ->
-            minecraft.theWorld.chunkProvider.provideChunk(providerChunk.xPosition, providerChunk.zPosition) === providerChunk
-        }.map(::captureChunk)
+    internal fun loadedChunks(world: WorldClient): List<Chunk> {
+        val provider = world.chunkProvider
+        return (provider as AccessorChunkProviderClient).replayChunks.filter {
+            provider.provideChunk(it.xPosition, it.zPosition) === it
+        }
     }
+
+    // Forge omits tiles with canUpdate() == false from World.loadedTileEntityList.
+    internal fun captureTiles(chunk: Chunk, strict: Boolean = false): List<ReplayTileEntitySnapshot> =
+        chunk.chunkTileEntityMap.values.toList().filterNot { it.isInvalid }.mapNotNull { tile ->
+            captureTileEntity(tile).also { check(!strict || it != null) { "Cannot validate tile " + tile.javaClass.name } }
+        }
 
     internal fun captureChunk(
         chunk: Chunk,
@@ -292,10 +276,4 @@ object SnapshotCapture {
     ): Int = (y * CHUNK_WIDTH + z) *
         CHUNK_WIDTH +
         x
-
-    private fun chunkKey(
-        chunkX: Int,
-        chunkZ: Int,
-    ): Long = (chunkX.toLong() shl 32) xor
-        (chunkZ.toLong() and 0xffffffffL)
 }

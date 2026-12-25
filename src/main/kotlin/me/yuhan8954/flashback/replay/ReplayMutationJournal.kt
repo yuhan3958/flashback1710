@@ -2,6 +2,7 @@ package me.yuhan8954.flashback.replay
 
 import me.yuhan8954.flashback.snapshot.ReplayChunkSnapshot
 import me.yuhan8954.flashback.snapshot.ReplayTileEntitySnapshot
+import me.yuhan8954.flashback.snapshot.SnapshotCapture
 import me.yuhan8954.flashback.snapshot.SnapshotRestorer
 import net.minecraft.block.Block
 import net.minecraft.entity.Entity
@@ -437,8 +438,9 @@ class ReplayMutationJournal {
     ) {
         tileEntityState.clear()
 
-        world.loadedTileEntityList
-            .filterIsInstance<TileEntity>()
+        SnapshotCapture.loadedChunks(world).asSequence()
+            .flatMap { it.chunkTileEntityMap.values.toList() }
+            .filterNot { it.isInvalid }
             .forEach { tileEntity ->
                 captureTileEntity(
                     tileEntity,
