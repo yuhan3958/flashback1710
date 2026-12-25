@@ -11,7 +11,6 @@ import me.yuhan8954.flashback.replay.RecordedPacket
 import me.yuhan8954.flashback.replay.ReplayPacketCodec
 import me.yuhan8954.flashback.snapshot.ReplaySnapshot
 import me.yuhan8954.flashback.snapshot.SnapshotCapture
-import me.yuhan8954.flashback.snapshot.SnapshotDelta
 import net.minecraft.client.Minecraft
 import net.minecraft.network.Packet
 import net.minecraft.network.play.client.C03PacketPlayer
@@ -56,20 +55,43 @@ object ReplayRecorder {
     @JvmStatic
     @Synchronized
     fun stop() {
-        recording?.writer?.close()
+        val current = recording ?: return
         recording = null
+        current.writer.close()
     }
 
     @JvmStatic
     @Synchronized
     fun tick() {
-        recording?.writeCheckpointIfDue()
+        val current = recording ?: return
+        try {
+            current.writer.checkHealthy()
+            if (dispatches == 0) current.writeCheckpointIfDue()
+        } catch (failure: Exception) {
+            current.writer.abort(failure)
+            recording = null
+            runCatching { current.writer.close() }
+            Flashback1710.LOG.error("Recording stopped without a clean marker", failure)
+            Minecraft.getMinecraft().thePlayer?.addChatMessage(
+                net.minecraft.util.ChatComponentText(me.yuhan8954.flashback.ReplayLang.text("key.recording_failed")),
+            )
+        }
+    }
+
+    private var dispatches = 0
+
+    @JvmStatic
+    @Synchronized
+    fun beginDispatch(packet: Packet) {
+        dispatches++
+        recording?.writePacket(packet, PacketFlow.CLIENTBOUND)
     }
 
     @JvmStatic
     @Synchronized
-    fun record(packet: Packet) {
-        recording?.writePacket(packet, PacketFlow.CLIENTBOUND)
+    fun endDispatch(applied: Boolean) {
+        dispatches--
+        if (!applied) recording?.writer?.abort(IllegalStateException("Inbound packet handler failed"))
     }
 
     @JvmStatic
@@ -83,8 +105,8 @@ object ReplayRecorder {
         }
     }
 
-    private class Recording(val file: File, private var lastSnapshot: ReplaySnapshot) {
-        val writer = ReplayWriter(file, lastSnapshot)
+    private class Recording(val file: File, initial: ReplaySnapshot) {
+        val writer = ReplayWriter.recording(file, initial, ReplayConfig.writerQueueMiB.toLong() shl 20)
         private val startedAt = System.nanoTime()
         private var packetCount = 0
         private val schedule = CheckpointSchedule(
@@ -95,14 +117,11 @@ object ReplayRecorder {
         fun writeCheckpointIfDue() {
             val elapsed = System.nanoTime() - startedAt
             val kind = schedule.due(elapsed) ?: return
+            val applied = packetCount
             val snapshot = SnapshotCapture.capture(Minecraft.getMinecraft())
-            when (kind) {
-                Kind.FULL -> writer.writeFullCheckpoint(elapsed, packetCount, snapshot)
-                Kind.DELTA -> writer.writeDeltaCheckpoint(elapsed, packetCount, SnapshotDelta.create(lastSnapshot, snapshot))
-            }
-            // Each delta starts from the state that includes all preceding deltas.
-            // 다음 델타는 직전 델타까지 반영한 상태를 기준으로 계산한다.
-            lastSnapshot = snapshot
+            // A reentrant mod callback during capture invalidates the boundary. Retry next tick.
+            if (packetCount != applied) return
+            writer.checkpoint(elapsed, applied, snapshot, kind == Kind.FULL)
             schedule.written(kind, elapsed)
         }
 
@@ -119,7 +138,8 @@ object ReplayRecorder {
                     ),
                 )
                 packetCount++
-            } catch (failure: Throwable) {
+            } catch (failure: Exception) {
+                writer.abort(failure)
                 Flashback1710.LOG.error("Failed to record packet {}", packet.javaClass.name, failure)
             }
         }

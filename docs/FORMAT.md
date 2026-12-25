@@ -170,7 +170,7 @@ snapshot
 
 The snapshot uses the same snapshot encoding as the initial snapshot.
 
-For both checkpoint types, `packetIndex` counts the packets already written. It is the zero-based index of the next packet to process after restoring that checkpoint. Checkpoint records themselves do not advance this index.
+For both checkpoint types, `packetIndex` counts the preceding packets reflected in the captured state. Capture runs at a client tick boundary with no inbound handler in flight. Queued inbound packets enter the recording at dispatch. Selected outbound actions enter at send time. It is the zero-based index of the next packet to process after restoring that checkpoint. Checkpoint records themselves do not advance this index.
 
 ### Delta Checkpoint Record
 
@@ -197,6 +197,10 @@ payload = empty
 Its CRC is still validated.
 
 A v8 file is considered cleanly closed only when this valid record is reached.
+
+The writer drains its FIFO and closes the data stream before appending this frame. A producer interruption or worker failure aborts clean close. A failed marker append triggers best-effort truncation to the preceding frame boundary. This is a protocol marker, not a power-loss durability guarantee.
+
+`recording.writerQueueMiB` (default 64) limits the estimated retained bytes of pending records. Producers wait in submission order when full. A single larger record requires a direct handoff to an idle worker. The client capture, worker baseline, in-flight job, and serialization buffers are separate from the pending budget. No v8 fields have changed.
 
 ## Reader Recovery Status
 

@@ -11,7 +11,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import io.netty.channel.ChannelHandlerContext;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.netty.util.concurrent.GenericFutureListener;
 import me.yuhan8954.flashback.recording.ReplayRecorder;
 
@@ -21,16 +22,27 @@ public abstract class MixinNetworkManager {
     @Shadow
     public abstract INetHandler getNetHandler();
 
-    @Inject(
-        method = "channelRead0(Lio/netty/channel/ChannelHandlerContext;" + "Lnet/minecraft/network/Packet;)V",
-        at = @At("HEAD"))
-    private void flashback$recordInboundPacket(ChannelHandlerContext context, Packet packet, CallbackInfo ci) {
-
-        if (!(this.getNetHandler() instanceof NetHandlerPlayClient)) {
+    // Observe actual dispatch, including the immediate priority path. A queued packet may
+    // otherwise be counted in a checkpoint several client ticks before it is applied.
+    @WrapOperation(
+        method = { "processReceivedPackets",
+            "channelRead0(Lio/netty/channel/ChannelHandlerContext;Lnet/minecraft/network/Packet;)V" },
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/network/Packet;processPacket(Lnet/minecraft/network/INetHandler;)V"),
+        require = 2)
+    private void flashback$dispatch(Packet packet, INetHandler handler, Operation<Void> original) {
+        if (!(handler instanceof NetHandlerPlayClient)) {
+            original.call(packet, handler);
             return;
         }
 
-        ReplayRecorder.record(packet);
+        ReplayRecorder.beginDispatch(packet);
+        boolean applied = false;
+        try {
+            original.call(packet, handler);
+            applied = true;
+        } finally {
+            ReplayRecorder.endDispatch(applied);
+        }
     }
 
     @Inject(

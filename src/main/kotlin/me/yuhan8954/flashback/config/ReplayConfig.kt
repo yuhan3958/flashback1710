@@ -5,6 +5,9 @@ import java.io.File
 
 object ReplayConfig {
 
+    var writerQueueMiB = 64
+        private set
+
     var autoRecordOnJoin = false
         private set
 
@@ -22,6 +25,11 @@ object ReplayConfig {
         val configuration = Configuration(file)
 
         configuration.load()
+
+        writerQueueMiB = configuration.getInt(
+            "writerQueueMiB", "recording", 64, 1, 1024,
+            "Memory budget for pending replay records. Producers wait when full.",
+        )
 
         autoRecordOnJoin = configuration.getBoolean(
             "autoRecordOnJoin",
