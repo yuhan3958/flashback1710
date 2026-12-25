@@ -4,6 +4,12 @@ This document turns the goals in `GTNH_INTEGRATION_PLAN.md` into an implementati
 
 The project is now past the stage where the highest-value work is adding more UI polish. The next phase should harden the replay engine into something measurable, recoverable, and maintainable under real GTNH workloads.
 
+## Phase I engineering status
+
+The opt-in live state comparator, ordered writer and indexed v6–v8 reader are implemented. See [Phase I validation and measurements](PHASE_I.md) for the procedure, synthetic results and limitations. The on-disk format remains v8.
+
+Open verification work includes comparing real GTNH worlds across all traversal paths, measuring live client tick cost including capture and packet encoding, and profiling long recordings with mod-heavy NBT and queue saturation. The synthetic benchmark showed slower random access and a higher worst-case submission stall. Track those tails alongside memory use.
+
 ## 1. Establish a Correctness Baseline
 
 Add automated tests before expanding the feature surface.
