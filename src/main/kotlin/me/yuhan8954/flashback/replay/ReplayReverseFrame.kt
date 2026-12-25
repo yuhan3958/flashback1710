@@ -11,12 +11,17 @@ import net.minecraft.entity.EntityLivingBase
 data class ReplayReverseFrame(
     val timestampNanos: Long,
     val packetIndex: Int,
+    private val worldState: ReplayWorldMutationState,
+    private val timeBase: ReplayTimeBase,
     private val playerTransform: ReplayPlayerTransformState,
     private val entityTransforms: Map<Int, ReplayEntityTransformState>,
 ) {
     val entityTransformCount: Int get() = entityTransforms.size
 
     fun restore(session: ReplaySession, newerFrame: ReplayReverseFrame?, interpolation: Double) {
+        worldState.restore(session.world)
+        session.world.correctReplayTime(timeBase.worldTime, timeBase.total, timeBase.timestamp)
+        session.world.seekReplayTime(timestampNanos)
         playerTransform.restore(session.recordedPlayer, newerFrame?.playerTransform, interpolation)
         for ((id, state) in entityTransforms) {
             val target = session.world.getEntityByID(id) ?: continue
@@ -36,6 +41,8 @@ data class ReplayReverseFrame(
             return ReplayReverseFrame(
                 timestampNanos,
                 packetIndex,
+                ReplayWorldMutationState.capture(session.world),
+                session.world.timeBase,
                 ReplayPlayerTransformState.capture(session.recordedPlayer),
                 entities,
             )

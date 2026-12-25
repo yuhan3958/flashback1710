@@ -53,7 +53,7 @@ class ReplayNetHandler(
         replayWorld.correctReplayTime(
             packet.func_149365_d(),
             packet.func_149366_c(),
-            ReplayPlayer.currentTimeNanos,
+            replayWorld.mutationJournal.timestampNanos,
         )
     }
 }

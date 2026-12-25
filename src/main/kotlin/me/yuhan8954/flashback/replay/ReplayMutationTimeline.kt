@@ -38,7 +38,7 @@ class ReplayMutationTimeline<T>(private val historyDurationNanos: Long) {
 
     fun append(timestampNanos: Long, value: T) {
         check(active) { "Mutation timeline is not active" }
-        require(timestampNanos >= retainedStartTimeNanos) { "Cannot append mutation before retained history" }
+        require(timestampNanos >= currentTimeNanos) { "Out-of-order mutation" }
         currentTimeNanos = maxOf(currentTimeNanos, timestampNanos)
         entries.addLast(TimestampedValue(timestampNanos, value))
         trim()

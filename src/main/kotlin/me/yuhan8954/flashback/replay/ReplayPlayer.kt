@@ -166,7 +166,6 @@ object ReplayPlayer {
         if (!playing) return
         val currentSession = session ?: return
         val currentPlayback = playback ?: return
-        val previousTime = currentTimeNanos
         clock.update()
 
         val lower = inPointNanos ?: 0L
@@ -178,7 +177,7 @@ object ReplayPlayer {
         }
         if (clamped != null) clock.seek(clamped)
 
-        currentPlayback.advanceFrom(previousTime)
+        currentPlayback.advance()
         refreshVisualOverrides()
         currentSession.cameraController.beginTick()
 
@@ -186,7 +185,11 @@ object ReplayPlayer {
         // 경계에 정확히 도달한 경우 진행 방향만 막아 반대 방향으로는 다시 출발할 수 있다.
         val atEnd = effectiveSpeed > 0.0 && currentTimeNanos >= upper
         val atStart = effectiveSpeed < 0.0 && currentTimeNanos <= lower
-        if (clamped != null || atEnd || atStart) clock.pause()
+        if (clamped != null || atEnd || atStart) {
+            val boundary = currentTimeNanos
+            clock.pause()
+            clock.seek(boundary)
+        }
     }
 
     /**

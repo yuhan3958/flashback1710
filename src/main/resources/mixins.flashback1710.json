@@ -12,6 +12,7 @@
     "MixinEntityLivingBase",
     "MixinTileEntity",
     "AccessorNetHandlerPlayClient",
+    "AccessorChunkProviderClient",
     "AccessorWorldClient"
   ]
 }

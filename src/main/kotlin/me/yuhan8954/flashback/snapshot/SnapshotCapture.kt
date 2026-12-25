@@ -3,11 +3,11 @@ package me.yuhan8954.flashback.snapshot
 import net.minecraft.block.Block
 import net.minecraft.client.Minecraft
 import net.minecraft.client.entity.EntityOtherPlayerMP
-import net.minecraft.client.multiplayer.ChunkProviderClient
+import me.yuhan8954.flashback.mixin.AccessorChunkProviderClient
+import net.minecraft.client.entity.EntityClientPlayerMP
 import net.minecraft.entity.EntityList
 import net.minecraft.item.ItemStack
 import net.minecraft.nbt.NBTTagCompound
-import net.minecraft.util.MathHelper
 import net.minecraft.world.chunk.Chunk
 
 object SnapshotCapture {
@@ -19,7 +19,7 @@ object SnapshotCapture {
             CHUNK_WIDTH *
             CHUNK_HEIGHT
 
-    fun capture(minecraft: Minecraft): ReplaySnapshot {
+    fun capture(minecraft: Minecraft, recorded: EntityClientPlayerMP? = null): ReplaySnapshot {
         val world =
             requireNotNull(
                 minecraft.theWorld,
@@ -29,7 +29,7 @@ object SnapshotCapture {
 
         val player =
             requireNotNull(
-                minecraft.thePlayer,
+                recorded ?: minecraft.thePlayer,
             ) {
                 "Cannot record without a client player"
             }
@@ -58,14 +58,14 @@ object SnapshotCapture {
                         it.zCoord shr 4,
                     ) in chunkPositions
                 }.mapNotNull(
-                    ::captureTileEntity,
+                    { tile -> captureTileEntity(tile).also { check(recorded == null || it != null) } },
                 ).toList()
 
         val entities =
             world.loadedEntityList
                 .asSequence()
                 .filter {
-                    it !== player
+                    it !== player && it !== minecraft.thePlayer && !it.isDead
                 }.mapNotNull { entity ->
                     try {
                         val nbt =
@@ -120,6 +120,7 @@ object SnapshotCapture {
                     } catch (
                         throwable: Throwable,
                     ) {
+                        if (recorded != null) throw throwable
                         System.err.println(
                             "[Flashback] Failed to snapshot entity: " +
                                 entity.javaClass.name,
@@ -163,68 +164,12 @@ object SnapshotCapture {
         )
     }
 
-    private fun captureChunks(
-        minecraft: Minecraft,
-    ): List<ReplayChunkSnapshot> {
-        val world =
-            requireNotNull(
-                minecraft.theWorld,
-            )
-
-        val player =
-            requireNotNull(
-                minecraft.thePlayer,
-            )
-
-        val provider =
-            world.chunkProvider as
-                ChunkProviderClient
-
-        val centerX =
-            MathHelper.floor_double(
-                player.posX,
-            ) shr 4
-
-        val centerZ =
-            MathHelper.floor_double(
-                player.posZ,
-            ) shr 4
-
-        val radius =
-            minecraft.gameSettings
-                .renderDistanceChunks
-
-        val result =
-            mutableListOf<ReplayChunkSnapshot>()
-
-        for (
-        chunkX in
-        centerX - radius..centerX + radius
-        ) {
-            for (
-            chunkZ in
-            centerZ - radius..centerZ + radius
-            ) {
-                if (
-                    !provider.chunkExists(
-                        chunkX,
-                        chunkZ,
-                    )
-                ) {
-                    continue
-                }
-
-                result +=
-                    captureChunk(
-                        provider.provideChunk(
-                            chunkX,
-                            chunkZ,
-                        ),
-                    )
-            }
-        }
-
-        return result
+    // Client chunkExists always returns true, including for the shared EmptyChunk.
+    private fun captureChunks(minecraft: Minecraft): List<ReplayChunkSnapshot> {
+        val provider = requireNotNull(minecraft.theWorld).chunkProvider as AccessorChunkProviderClient
+        return provider.replayChunks.filter { providerChunk ->
+            minecraft.theWorld.chunkProvider.provideChunk(providerChunk.xPosition, providerChunk.zPosition) === providerChunk
+        }.map(::captureChunk)
     }
 
     internal fun captureChunk(

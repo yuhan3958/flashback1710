@@ -31,28 +31,8 @@ class ReplayReverseHistory {
         }
     }
 
-    fun restoreAtOrBefore(session: ReplaySession, targetTimeNanos: Long): ReplayReverseFrame? {
-        // Reverse playback usually starts near the newest frame, so search backwards.
-        // 역재생은 보통 최신 프레임 근처에서 시작하므로 뒤에서 찾는다.
-        val iterator = frames.descendingIterator()
-        var newer: ReplayReverseFrame? = null
-        while (iterator.hasNext()) {
-            val frame = iterator.next()
-            if (frame.timestampNanos <= targetTimeNanos) {
-                val fraction = if (newer == null) {
-                    0.0
-                } else {
-                    (targetTimeNanos - frame.timestampNanos).toDouble() / (newer.timestampNanos - frame.timestampNanos)
-                }
-                frame.restore(session, newer, fraction)
-                // Interpolate motion only. Use the packet index from the last frame at or before the target.
-                // 위치만 보간한다. 패킷 인덱스는 목표를 넘지 않은 프레임에서 가져온다.
-                return frame
-            }
-            newer = frame
-        }
-        return null
-    }
+    fun atOrBefore(target: Long): ReplayReverseFrame? =
+        frames.descendingIterator().asSequence().firstOrNull { it.timestampNanos <= target }
 
     fun memoryStats(): ReplayReverseMemoryStats {
         val count = frames.sumOf { it.entityTransformCount }

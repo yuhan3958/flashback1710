@@ -34,6 +34,7 @@ internal class ReplayPacketProcessor(private val session: ReplaySession) {
             // 핸들러가 도중에 실패해도 이미 바뀐 상태는 되돌릴 수 있어야 한다.
             if (beforePlayer != null && beforeWorld != null) {
                 journal.recordPacketState(session, beforePlayer, beforeWorld)
+                journal.advanceTo(session.world, recorded.timestampNanos)
             }
         }
     }

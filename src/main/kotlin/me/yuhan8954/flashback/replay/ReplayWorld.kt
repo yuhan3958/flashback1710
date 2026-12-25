@@ -31,17 +31,10 @@ class ReplayWorld(
     private var replayTimeNanos =
         0L
 
-    private var timeBaseReplayNanos =
-        0L
+    var timeBase = ReplayTimeBase(0L, 0L, 0L)
+        private set
 
-    private var timeBaseWorldTime =
-        0L
-
-    private var timeBaseTotalWorldTime =
-        0L
-
-    private var daylightCycle =
-        true
+    val logicalWorldTime: Long get() = timeBase.dayAt(replayTimeNanos)
 
     private var visualTimeOfDay: Int? = null
 
@@ -68,10 +61,7 @@ class ReplayWorld(
         currentReplayTimeNanos: Long,
     ) {
         replayTimeNanos = currentReplayTimeNanos
-        timeBaseReplayNanos = currentReplayTimeNanos
-        timeBaseWorldTime = normalizeWorldTime(worldTime)
-        timeBaseTotalWorldTime = totalWorldTime
-        daylightCycle = worldTime >= 0L
+        timeBase = ReplayTimeBase(currentReplayTimeNanos, worldTime, totalWorldTime)
         applyReplayTime()
     }
 
@@ -146,10 +136,7 @@ class ReplayWorld(
         loadChunk: Boolean,
     ) {
         val wasLoaded =
-            chunkProvider.chunkExists(
-                chunkX,
-                chunkZ,
-            )
+            chunkProvider.provideChunk(chunkX, chunkZ) !is net.minecraft.world.chunk.EmptyChunk
 
         val unloadedChunk =
             if (
@@ -209,10 +196,7 @@ class ReplayWorld(
         if (
             loadChunk &&
             !wasLoaded &&
-            chunkProvider.chunkExists(
-                chunkX,
-                chunkZ,
-            )
+            chunkProvider.provideChunk(chunkX, chunkZ) !is net.minecraft.world.chunk.EmptyChunk
         ) {
             mutationJournal.record(
                 ReplayChunkLoadedMutation(
@@ -541,11 +525,11 @@ class ReplayWorld(
 
     override fun getCelestialAngle(partialTicks: Float): Float {
         val elapsedNanos =
-            (replayTimeNanos - timeBaseReplayNanos)
+            (replayTimeNanos - timeBase.timestamp)
                 .coerceAtLeast(0L)
 
         val replayPartialTick =
-            if (daylightCycle) {
+            if (timeBase.worldTime >= 0L) {
                 (
                     elapsedNanos %
                         ReplayClock.MINECRAFT_TICK_NANOS
@@ -577,16 +561,7 @@ class ReplayWorld(
         ).toList()
 
     private fun applyReplayTime() {
-        val elapsedTicks =
-            (replayTimeNanos - timeBaseReplayNanos) /
-                ReplayClock.MINECRAFT_TICK_NANOS
-
-        val worldTime =
-            if (daylightCycle) {
-                timeBaseWorldTime + elapsedTicks
-            } else {
-                timeBaseWorldTime
-            }
+        val worldTime = logicalWorldTime
 
         // Override only the displayed time of day. Preserve total time and the server clock baseline.
         // 편집 트랙은 그날의 표시 시각만 덮는다. 누적 시간과 서버 시간 보정 기준은 유지한다.
@@ -597,13 +572,15 @@ class ReplayWorld(
         setWorldTime(displayedWorldTime)
 
         func_82738_a(
-            timeBaseTotalWorldTime + elapsedTicks,
+            timeBase.totalAt(replayTimeNanos),
         )
     }
 
-    private fun normalizeWorldTime(worldTime: Long): Long = if (worldTime < 0L) {
-        -worldTime
-    } else {
-        worldTime
-    }
+}
+
+data class ReplayTimeBase(val timestamp: Long, val worldTime: Long, val total: Long) {
+    private fun ticks(now: Long) = (now - timestamp) / ReplayClock.MINECRAFT_TICK_NANOS
+
+    fun dayAt(now: Long) = if (worldTime < 0) -worldTime else worldTime + ticks(now)
+    fun totalAt(now: Long) = total + ticks(now)
 }
