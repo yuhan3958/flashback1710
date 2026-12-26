@@ -1,5 +1,7 @@
 # Flashback 1710
 
+**English** · [한국어](README.ko.md)
+
 A client-side replay recorder and editor for Minecraft 1.7.10 on the GTNH stack. Record a session, reopen it from the main menu, and inspect it in an isolated replay world.
 
 **Code walkthrough / 개발 가이드** · [English](docs/ARCHITECTURE.md) · [한국어](docs/ARCHITECTURE.ko.md)
